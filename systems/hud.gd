@@ -1,0 +1,90 @@
+extends RefCounted
+
+static func render(game):
+	var s=game.size_screen()
+	var c=game.art.palette[2]
+	var center=Vector2(s.x/2,s.y*.485)
+	game.panel(Rect2(s.x*.05,s.y*.03,74,64),"Ⅱ","pause")
+	var stage_title=game.trn("Stage ","المرحلة ")+str(game.selected_stage) if game.mode=="campaign" else game.mode_title()
+	if game.r.max_hp>0 and game.mode=="campaign":stage_title=game.label(game.Catalog.BOSSES[int((game.selected_stage-1)/10)])
+	game.text_at(stage_title,s.y*.068,30)
+	game.text_at("♥ "+str(game.r.lives),s.y*.066,32,c,s.x*.86,s.x*.2)
+	game.text_at(str(game.r.score),s.y*.155,76+int(8*maxf(0,game.message_time-.50)))
+	game.text_at(game.trn("Score","النقاط"),s.y*.19,26,c)
+	var progress=float(game.r.hp)/game.r.max_hp if game.r.max_hp>0 else float(game.r.hits)/game.r.goal if game.r.goal<10000 else float(game.r.hits%10)/10.0
+	game.meter(Rect2(s.x*.29,s.y*.21,s.x*.42,5),progress)
+	if game.r.secondary>=0:game.text_at(game.label(game.Catalog.RULES[game.r.rule])+"  ·  "+game.label(game.Catalog.RULES[game.r.secondary]),s.y*.251,23,c)
+	if game.r.max_hp>0:
+		var sigil=PackedVector2Array()
+		var boss_index=maxi(0,game.r.boss_id)
+		var sides=3+boss_index%5
+		for j in range(sides*2+1):
+			var theta=j*PI/sides+game.clock*(.08+game.r.phase*.04)*(1 if boss_index%2==0 else -1)
+			var radius=114. if j%2==0 else 68.+3*boss_index
+			sigil.append(center+Vector2.from_angle(theta)*radius)
+		game.draw_colored_polygon(sigil,Color(c,.07))
+		game.draw_polyline(sigil,Color(c,.31),2.4,true)
+		var blades=3+int((game.world*20+game.level)/10)
+		for i in range(blades):
+			var a=TAU*i/blades+game.clock*(.15+game.r.phase*.12)
+			game.draw_arc(center,96+game.r.phase*4,a,a+2.4/blades,10,Color(c,.3),3,true)
+	if game.r.rule==6 and game.transition==0:
+		game.line(game.r.gap+0.04,game.r.gap+0.96,Color("#ffffff"),5)
+	else:
+		game.line(0,1,Color(c,.32),10)
+		game.line(0,1,Color.WHITE,5)
+	if game.r.dual():
+		game.line(0,1,Color(c,.4),7,0.67)
+		game.line(0,1,Color.WHITE,3,0.67)
+	if game.transition==0:
+		for o in game.r.obstacles:
+			var p=game.point(o.x,0.67 if o.y==1 else 1.0)
+			game.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-10),p+Vector2(10,0),p+Vector2(0,10),p+Vector2(-10,0)]),Color("#ff7188"))
+		if game.r.rule==10:
+			var p=game.point(game.r.portal,0.67 if game.r.ring==1 else 1.0)
+			game.draw_arc(p,19,0,TAU,48,c,2,true)
+		var w=game.r.hit_width()
+		var scale_ring=0.67 if game.r.target_ring==1 else 1.0
+		if game.r.rule==5:
+			game.line(game.r.target+0.35-w/2,game.r.target+0.35+w/2,Color("#d96a7f"),4)
+		if not game.r.uses(7) or game.r.age<0.9:
+			game.line(game.r.target-w/2,game.r.target+w/2,Color(c,0.16),12,scale_ring)
+			game.line(game.r.target-w/2,game.r.target+w/2,c,13,scale_ring)
+			game.line(game.r.target-w*0.16,game.r.target+w*0.16,Color.WHITE,2,scale_ring)
+		if game.r.rule==8:
+			game.draw_arc(center,84,-PI/2,-PI/2+TAU*clampf(1-game.r.age/maxf(3,1.35/game.r.speed),0,1),64,c,2,true)
+	if game.shape!=7:
+		game.text_at("×"+str(mini(10,1+int(game.r.combo/3))),center.y+10,64,Color(c,0.8))
+		game.text_at(game.trn("Resonance","الرنين"),center.y+52,27,c)
+	if game.r.rule==4:
+		game.draw_ball(fposmod(game.r.active_t()+0.5,1),1,false)
+	game.draw_ball(game.r.active_t(),game.ring_visual)
+	for q in game.waves:
+		if q.age>=0:
+			game.draw_arc(q.p,10+q.age*145,0,TAU,64,Color(c,clampf(1-q.age/0.8,0,1)*0.7),1.5,true)
+	for q in game.sparks:
+		var pigment=game.art.orb_color(int(game.data.orb)).lerp(c,.25)
+		var opacity=clampf(1-q.age/.65,0,1)
+		match int(game.data.orb)%3:
+			0:game.draw_circle(q.p,2.6,Color(pigment,opacity))
+			1:game.draw_line(q.p,q.p-q.v*.027,Color(pigment,opacity),2.3,true)
+			2:game.draw_arc(q.p,3.8,0,TAU,4,Color(pigment,opacity),1.5,true)
+	if game.flash>0:
+		game.draw_rect(Rect2(Vector2(3,3),s-Vector2(6,6)),Color(1,0.2,0.3,game.flash),false,3)
+	var hint=game.Catalog.RULES[game.r.rule][2 if game.data.arabic else 3]
+	if game.message_time>0 and game.message in game.Catalog.FEEDBACK:
+		hint=game.label(game.Catalog.FEEDBACK[game.message])
+		if game.message=="MISS":
+			match game.r.fail_reason:
+				"gap":hint=game.trn("Jump before the break","اقفز قبل الفجوة")
+				"obstacle":hint=game.trn("Change lanes before the barrier","بدّل المدار قبل العائق")
+				"time":hint=game.trn("Time expired","انتهى الوقت")
+	game.text_at(hint,s.y*.775,33)
+	var energy_title=game.trn("Energy","الطاقة")
+	if game.r.event_left>0:energy_title+="  ·  "+game.label(game.Catalog.FEEDBACK[game.r.event_name])
+	game.text_at(energy_title,s.y*.831,24,c)
+	game.meter(Rect2(s.x*.16,s.y*.852,s.x*.68,7),game.r.energy/game.r.max_energy)
+	if game.mode!="zen":
+		for i in range(game.data.powers.size()):
+			var k=int(game.data.powers[i])
+			game.panel(Rect2(s.x*(.075+i*.44),s.y*.887,s.x*.41,s.y*.08),game.Catalog.POWER_ICONS[k]+"  "+game.label(game.Catalog.POWERS[k]),"power:"+str(k),c,"",not k in game.used)

@@ -1,15 +1,31 @@
 extends Node2D
 
 const Rules = preload("res://resonance_rules.gd")
-const COLORS = [Color("#9ce6ff"),Color("#a4e9b2"),Color("#ffb68b"),Color("#e9a6dc"),Color("#b4a4ff")]
-const WORLDS = ["ENERGY","GRAVITY","CHAOS","TIME","VOID"]
-const AR_WORLDS = ["الطاقة","الجاذبية","الفوضى","الزمن","الفراغ"]
+const Art=preload("res://systems/visuals.gd")
+const Catalog=preload("res://systems/catalog.gd")
+const Profile=preload("res://systems/profile.gd")
+const Music=preload("res://systems/music.gd")
+var face=FontVariation.new()
+var art=Art.new()
+var music=Music.new()
+var history=[]
+var offset=0.0
+var drag_origin=Vector2.ZERO
+var drag_offset=0.0
+var dragging=false
+var rail_velocity=0.0
+var press_action=""
+var gallery=0
+var result_age=0.0
+var profile_path=Profile.FILE
+var default_data
+var safe_rect=Rect2()
+var trail=[]
+var last_trail=0.0
 const BALLS = ["Pulse","Flame","Ice","Ghost","Sun","Void","Pearl","Jade","Ruby","Amber","Nova","Moon","Comet","Quartz","Aurora","Ocean","Solar","Nebula","Eclipse","Prism"]
 const COSTS = [0,35,45,75,90,150,180,200,220,240,260,280,300,330,360,400,450,500,550,650]
-const POWER_NAMES = ["الدرع","الإبطاء","توسيع الهدف","المضاعفة"]
-var data = {"gems":0,"xp":0,"best":0,"unlock":[1,1,1,1,1],"stars":{},"secrets":[],"owned":[0],"orb":0,"orb_levels": [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"up":[0,0,0],"difficulty":1,"powers":[0,1],"sound":true,"fx":true,"vibration":true,"arabic":true,"hits":0,"misses":0,"perfect":0,"bosses":0,"runs":0,"combo":0,"journeys":0,"day":"","week":"","daily_hits":0,"daily_combo":0,"daily_worlds":[],"daily_boss":0,"claimed":[],"daily_win":false,"weekly_win":false}
+var data = {"schema":2,"theme":0,"music":2,"volume":3,"quality":2,"intro_seen":false,"records":{},"week_hits":0,"week_claim":false,"gems":0,"xp":0,"best":0,"unlock":[1,1,1,1,1],"stars":{},"secrets":[],"owned":[0],"orb":0,"orb_levels": [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"up":[0,0,0],"difficulty":1,"powers":[0,1],"sound":true,"fx":true,"vibration":true,"arabic":true,"hits":0,"misses":0,"perfect":0,"bosses":0,"runs":0,"combo":0,"journeys":0,"day":"","week":"","daily_hits":0,"daily_combo":0,"daily_worlds":[],"daily_boss":0,"claimed":[],"daily_win":false,"weekly_win":false}
 var selected_stage=1
-var stage_page=0
 var state="intro"
 var clock=0.0
 var fall=-1.0
@@ -44,13 +60,21 @@ var journey_life=4
 var journey_bonus=0
 var journey_width=1.0
 var journey_kind="fight"
-var shop_page=0
+var cues={}
 var audio_players=[]
 var audio_index=0
 var rng=RandomNumberGenerator.new()
 
 func _ready():
 	rng.randomize()
+	face.base_font=preload("res://art/NotoSansArabic-Bold.ttf")
+	face.fallbacks=[preload("res://art/NotoSans-Bold.ttf"),ThemeDB.fallback_font]
+	default_data=data.duplicate(true)
+	art.install(self)
+	add_child(music)
+	get_tree().auto_accept_quit=false
+	update_safe_area()
+	get_viewport().size_changed.connect(update_safe_area)
 	load_save()
 	for k in range(8):
 		var raw=PackedVector2Array()
@@ -69,41 +93,21 @@ func _ready():
 				j+=1
 			normalized.append(raw[j-1].lerp(raw[j],clampf((v-lengths[j-1])/maxf(0.000001,lengths[j]-lengths[j-1]),0,1)))
 		paths.append(normalized)
-	var bell=AudioStreamWAV.new()
-	bell.format=AudioStreamWAV.FORMAT_16_BITS
-	bell.mix_rate=22050
-	var pcm=PackedByteArray()
-	pcm.resize(88200)
-	for i in range(44100):
-		var t=float(i)/22050.0
-		var v=(sin(TAU*185*t)+0.4*sin(TAU*371.85*t)+0.18*sin(TAU*736.3*t))*exp(-t*3.5)*minf(t*150,1)*0.28
-		pcm.encode_s16(i*2,int(v*32767))
-	bell.data=pcm
+	cues=preload("res://systems/cues.gd").create()
 	for i in range(8):
 		var p=AudioStreamPlayer.new()
 		add_child(p)
-		p.stream=bell
 		audio_players.append(p)
 
 func trn(en,ar):
 	return ar if data.arabic else en
 
 func load_save():
-	if FileAccess.file_exists("user://resonance.json"):
-		var f=FileAccess.open("user://resonance.json",FileAccess.READ)
-		if f:
-			var v=JSON.parse_string(f.get_as_text())
-			if v is Dictionary:
-				for k in data.keys():
-					if v.has(k):
-						data[k]=v[k]
-	data.arabic=true
+	data=Profile.read(data,profile_path)
 	reset_daily()
 
 func save():
-	var f=FileAccess.open("user://resonance.json",FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data))
+	if not Profile.write(data,profile_path):push_warning("Could not write player profile")
 
 func reset_daily():
 	var day=Time.get_date_string_from_system()
@@ -119,11 +123,15 @@ func reset_daily():
 	if data.week!=week:
 		data.week=week
 		data.weekly_win=false
+		data.week_hits=0
+		data.week_claim=false
 
-func sound(pitch=1.0):
+func sound(pitch=1.0,cue="hit"):
 	if data.sound and not audio_players.is_empty():
 		var p=audio_players[audio_index%audio_players.size()]
 		audio_index+=1
+		p.volume_db=linear_to_db(data.volume*0.16)
+		p.stream=cues[cue]
 		p.pitch_scale=pitch
 		p.play()
 
@@ -133,6 +141,10 @@ func vibrate(ms):
 
 func go(s):
 	state=s
+	Engine.max_fps=60 if s in ["intro","menu","game","shop","result"] else 30
+	dragging=false
+	press_action=""
+	result_age=0.0
 	held=false
 	buttons.clear()
 	queue_redraw()
@@ -166,12 +178,23 @@ func sample(t,k):
 	return paths[k][i].lerp(paths[k][i+1],x-i)
 
 func size_screen():
-	return get_viewport_rect().size
+	return safe_rect.size
+
+func update_safe_area():
+	safe_rect=get_viewport_rect()
+	if OS.has_feature("android"):
+		var transform=get_viewport().get_screen_transform().affine_inverse()
+		var area=transform*Rect2(DisplayServer.get_display_safe_area())
+		var clipped=safe_rect.intersection(area)
+		if clipped.has_area():safe_rect=clipped
+	position=safe_rect.position
+	queue_redraw()
+
 
 func point(t,s=1.0):
 	var z=size_screen()
-	var radius=minf(z.x*0.435,z.y*0.32)
-	return Vector2(z.x/2,z.y*0.49)+sample(t,shape).lerp(sample(t,next_shape),morph)*radius*s
+	var radius=minf(z.x*0.417,z.y*0.32)
+	return Vector2(z.x/2,z.y*0.485)+sample(t,shape).lerp(sample(t,next_shape),morph)*radius*s
 
 func start_game(m,w=0,l=1,p=false):
 	reset_daily()
@@ -179,6 +202,9 @@ func start_game(m,w=0,l=1,p=false):
 	world=w
 	level=l
 	practice=p
+	history.clear()
+	trail.clear()
+	if m=="campaign":selected_stage=w*20+l
 	r=Rules.new()
 	var d=int(data.difficulty)
 	if m=="nightmare":
@@ -211,7 +237,13 @@ func start_game(m,w=0,l=1,p=false):
 		r.shield=true
 	if orb==4:
 		r.width*=1.1
-	shape=int((l-1)/4)%8 if m=="campaign" else 0
+	if orb>=6:
+		match orb%4:
+			0:r.max_energy+=8+orb; r.energy=r.max_energy
+			1:r.point_multiplier+=0.04+orb*0.004
+			2:r.width*=1.02+orb*0.002
+			3:r.speed*=0.99-orb*0.002
+	shape=int((w*20+l-1)/4)%8 if m=="campaign" else 0
 	next_shape=shape
 	morph=0
 	transition=0
@@ -223,46 +255,55 @@ func start_game(m,w=0,l=1,p=false):
 	message=""
 	r.set_rule(rule_for(0))
 	go("game")
+	if r.max_hp>0:sound(.8+maxi(0,r.boss_id)*.045,"boss")
 
 func rule_for(h):
 	if mode=="training":
 		return training
-	var pool=Rules.ALL
+	var n=world*20+level-1
 	if mode=="campaign":
-		return pool[(int((world*20+level-1)/5)+int(h/4))%mini(11,2+int((world*20+level-1)/8))]
-	return pool[int(h/4)%pool.size()]
+		if r.max_hp>0:
+			return Catalog.BOSSES[int(n/10)][2+r.phase]
+		if n<3:return 0 if n<2 or h<4 else 1
+		var group=Catalog.CHAPTERS[int(n/10)]
+		return group[(n%10+int(h/4))%group.size()]
+	if mode=="secret":return Catalog.SECRET_RULES[world][int(h/4)%2]
+	if mode in ["daily","weekly"]:return Rules.ALL[(absi(hash(data.day if mode=="daily" else data.week))%11+int(h/4))%11]
+	return Rules.ALL[int(h/4)%11]
 
 func effect(pos):
 	if not data.fx:
 		return
-	for i in range(3):
+	for i in range(3 if message=="PERFECT" else 2):
 		waves.append({"p":pos,"age":-i*0.09})
-	for i in range(22):
+	for i in range([4,10,18][int(data.quality)]):
 		sparks.append({"p":pos,"v":Vector2.from_angle(rng.randf_range(0,TAU))*rng.randf_range(30,180),"age":0.0})
 
-func feedback(s):
+func feedback(s,hit_t=0.0):
 	if s=="":
 		return
 	message=s
 	message_time=0.85
 	if s=="MISS":
 		flash=0.3
-		sound(0.5)
+		sound(1,"miss")
 		vibrate(45)
 		if r.lives<=0:
 			finish(false)
 	else:
 		sound(1.4+float(r.combo%12)*0.08)
-		effect(point(r.active_t(),ring_visual))
+		effect(point(hit_t,ring_visual))
 		if s=="PERFECT":
+			sound(2.5)
 			vibrate(12)
 
 func play_tap():
 	if transition>0:
 		return
 	var old_phase=r.phase
+	var hit_t=r.active_t()
 	var result=r.tap()
-	feedback(result)
+	feedback(result,hit_t)
 	if state!="game" or not result in ["GOOD","PERFECT"]:
 		return
 	if (r.max_hp>0 and r.hp==0) or (r.max_hp==0 and r.hits>=r.goal):
@@ -273,7 +314,8 @@ func play_tap():
 		transition=0.85
 		r.score+=50
 	if r.max_hp>0 and old_phase!=r.phase:
-		r.set_rule(Rules.ALL[(world*2+r.phase+level)%11])
+		r.set_rule(rule_for(r.hits))
+		sound(.75+r.phase*.16+maxi(0,r.boss_id)*.045,"boss")
 	elif r.hits%4==0 and mode!="training" and r.max_hp==0:
 		r.set_rule(rule_for(r.hits))
 	if r.hits%7==0 and not mode in ["training","zen","daily","weekly"]:
@@ -300,6 +342,9 @@ func finish(win):
 			data.unlock[world]=mini(20,maxi(int(data.unlock[world]),level+1))
 			var key=str(world)+":"+str(level)
 			data.stars[key]=maxi(int(data.stars.get(key,0)),result_stars)
+		if win and r.max_hp>0:reward+=10+int((world*20+level)/10)*2
+		data.records[mode]=maxi(int(data.records.get(mode,0)),r.score)
+		data.week_hits+=r.hits
 		data.hits+=r.hits
 		data.misses+=r.misses
 		data.perfect+=r.perfect
@@ -329,13 +374,27 @@ func finish(win):
 func _process(delta):
 	var dt=minf(delta,0.04)
 	clock+=dt
+	art.theme(int(data.theme))
+	if state!="intro":music.tick(dt,state=="game",r.combo if state=="game" else 0,state=="game" and r.max_hp>0,data.music)
+	if state=="result":result_age+=dt
+	if state=="menu" and not dragging:
+		offset=clampf(offset+rail_velocity*dt,0,95)
+		rail_velocity=move_toward(rail_velocity,0,dt*50)
+	if state=="game":
+		last_trail+=dt
+		if last_trail>0.025:
+			last_trail=0
+			trail.push_front(point(r.active_t(),ring_visual))
+			if trail.size()>3+int(data.orb)%5:trail.pop_back()
 	flash=maxf(0,flash-dt)
 	message_time=maxf(0,message_time-dt)
 	if state=="intro" and fall>=0 and impact<0 and clock-fall>=0.52:
 		impact=clock
-		sound()
+		sound(1,"bell")
 		vibrate(18)
 	if state=="intro" and impact>=0 and clock-impact>0.65:
+		data.intro_seen=true
+		save()
 		go("menu")
 	if state=="game":
 		if held:
@@ -357,49 +416,82 @@ func _process(delta):
 			q.age+=dt
 			q.p+=q.v*dt
 		sparks=sparks.filter(func(q):return q.age<0.65)
-	queue_redraw()
+	if state in ["intro","menu","game","shop","result"] or press_action!="":queue_redraw()
+
+func _exit_tree():
+	for player in audio_players:player.stop()
+	for player in music.voices:player.stop()
 
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_PAUSED and state=="game":
-		go("pause")
+	if what==NOTIFICATION_APPLICATION_PAUSED:
+		if state=="game":go("pause")
+		if default_data!=null:save()
+	elif what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		back()
 
-func text_at(s,y,fs=28,c=Color.WHITE,x=-1.0):
-	if state!="intro":
-		c=Color("#24223f")
-	var font=ThemeDB.fallback_font
-	var w=font.get_string_size(str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
-	var cx=size_screen().x/2 if x<0 else x
-	draw_string(font,Vector2(cx-w/2,y),str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,fs,c)
+func back():
+	if state=="menu":
+		save()
+		get_tree().quit()
+	elif state=="intro":go("menu")
+	elif state=="game":go("pause")
+	elif state=="pause":go("game")
+	elif state=="result":go("menu")
+	elif not history.is_empty():go(history.pop_back())
+	else:go("menu")
+
+func open_page(page):
+	history.append(state)
+	go(page)
+
+func label(pair):
+	return pair[0 if data.arabic else 1]
+
+func text_at(value,y,fs=28,color=null,x=-1.0,max_width=-1.0):
+	var text=str(value)
+	var center=size_screen().x/2 if x<0 else x
+	var width=size_screen().x*0.91 if max_width<0 else max_width
+	var font_size=int(fs)
+	var measured=face.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+	if measured>width:font_size=maxi(14,int(font_size*width/measured))
+	draw_string(face,Vector2(center-width/2,y),text,HORIZONTAL_ALIGNMENT_CENTER,width,font_size,art.palette[3] if color==null else color,TextServer.JUSTIFICATION_NONE,TextServer.DIRECTION_AUTO)
 
 func glow(p,c,rad):
-	if data.fx:
-		for i in range(12,0,-1):
-			draw_circle(p,rad*i/12.0,Color(c,0.012),true,-1,true)
+	if not data.fx:return
+	for i in range(7,0,-1):draw_circle(p,rad*i/7.0,Color(c,0.013),true,-1,true)
 
-func panel(rect,title,action,c=Color.WHITE,sub="",enabled=true):
-	var style=StyleBoxFlat.new()
-	style.bg_color=Color(1,1,1,0.85 if action=="stage_start" else 0.48 if enabled else 0.22)
-	style.set_corner_radius_all(30)
-	style.set_border_width_all(2)
-	style.border_color=Color(1,1,1,0.7)
-	style.shadow_color=Color(0.15,0.12,0.27,0.16)
-	style.shadow_size=9
-	style.shadow_offset=Vector2(0,6)
-	draw_style_box(style,rect)
-	var fs=mini(44,int(rect.size.x/maxf(3,str(title).length())*1.65))
-	text_at(title,rect.position.y+rect.size.y*(0.55 if sub!="" else 0.66),fs,Color("#24223f"),rect.get_center().x)
-	if sub!="":
-		text_at(sub,rect.position.y+rect.size.y*0.83,24,Color("#50466c"),rect.get_center().x)
-	if enabled:
-		buttons.append({"rect":rect,"action":action})
+func panel(rect,title,action,c=null,sub="",enabled=true):
+	var primary=action in ["stage_start","next","resume","buy"] or action=="stage_pick:"+str(selected_stage)
+	var pressed=press_action==action and action!=""
+	if pressed:rect=rect.grow(-2)
+	draw_style_box(art.glass(primary,enabled,pressed),rect)
+	if action in ["stage_start","endless"]:
+		var icon_center=rect.position+Vector2(rect.size.x*.14,rect.size.y*.50)
+		var accent=Color.WHITE if primary else art.palette[2]
+		if primary:
+			draw_colored_polygon(PackedVector2Array([icon_center+Vector2(-6,-11),icon_center+Vector2(11,0),icon_center+Vector2(-6,11)]),accent)
+		else:
+			var loop=PackedVector2Array()
+			for i in range(41):
+				var a=TAU*i/40.
+				loop.append(icon_center+Vector2(sin(a)*15,sin(a*2)*6))
+			draw_polyline(loop,accent,2.8,true)
+	var text_color=Color.WHITE if primary else Color(art.palette[3],1.0 if enabled else 0.56)
+	var fs=34 if rect.size.y>75 else 28
+	if action.begins_with("stage_pick:"):fs=38 if primary else 31
+	var mid=rect.get_center()
+	text_at(title,mid.y+(0 if sub!="" else fs*0.34),fs,text_color,mid.x,rect.size.x*0.88)
+	if sub!="":text_at(sub,mid.y+rect.size.y*0.33,20,text_color,mid.x,rect.size.x*0.92)
+	if enabled:buttons.append({"rect":rect,"action":action})
 
-func row_button(i,title,action,sub="",enabled=true,c=Color("#9ce6ff")):
+func row_button(i,title,action,sub="",enabled=true,c=null):
 	var s=size_screen()
-	panel(Rect2(s.x*0.1,s.y*(0.19+i*0.092),s.x*0.8,s.y*0.074),title,action,c,sub,enabled)
+	panel(Rect2(s.x*0.075,s.y*(0.155+i*0.099),s.x*0.85,s.y*0.082),title,action,c,sub,enabled)
 
 func header(title):
-	text_at(title,size_screen().y*0.10,42)
-	panel(Rect2(24,24,92,60),"<","back")
+	var s=size_screen()
+	text_at(title,s.y*0.10,46,null,s.x*0.54,s.x*0.7)
+	panel(Rect2(s.x*.04,s.y*.035,70,62),"‹","back")
 
 func line(a,b,c,w=1.5,s=1.0):
 	var pts=PackedVector2Array()
@@ -408,217 +500,40 @@ func line(a,b,c,w=1.5,s=1.0):
 		pts.append(point(lerpf(a,b,float(i)/n),s))
 	draw_polyline(pts,c,w,true)
 
-func ball_color():
-	return Color.WHITE if data.orb==0 else Color.from_hsv(fposmod(float(data.orb)*0.137,1),0.46,1)
-
-func draw_ball(t,s,active=true):
-	var p=point(t,s)
-	var c=ball_color()
+func draw_ball(t,lane,active=true):
+	var p=point(t,lane)
 	if active:
-		glow(p,c,34)
-	draw_circle(p,9 if active else 7,Color(c,1 if active else 0.35),true,-1,true)
-	draw_circle(p,4,Color(1,1,1,1 if active else 0.3),true,-1,true)
-	if active and r.shield:
-		draw_arc(p,17,0,TAU,48,Color(c,0.6),1.2,true)
+		for i in range(trail.size()-1,-1,-1):
+			draw_circle(trail[i],maxf(2,10-i*1.25),Color(art.orb_color(int(data.orb)),.36/(1+i*.3)),true,-1,true)
+		glow(p,art.orb_color(int(data.orb)),30)
+		art.sphere(p,20,int(data.orb),clock)
+		if r.shield:draw_arc(p,24,0,TAU,40,Color.WHITE,2,true)
+	else:draw_circle(p,9,Color(art.palette[2],.45),true,-1,true)
+
+func meter(rect,ratio):
+	draw_rect(rect,Color(art.palette[3],.18))
+	draw_rect(Rect2(rect.position,Vector2(rect.size.x*clampf(ratio,0,1),rect.size.y)),art.palette[2])
 
 func draw_game():
-	var s=size_screen()
-	var c=Color("#6b579f")
-	var center=Vector2(s.x/2,s.y*0.50)
-	glow(center,c,s.x*0.6)
-	text_at(str(r.score),s.y*0.15,100)
-	text_at("  ".join(["HP "+str(r.lives),"COMBO "+str(r.combo),"BEST "+str(data.best)]),s.y*0.20,32,c)
-	text_at(Rules.NAMES[r.rule],s.y*0.24,34,c)
-	panel(Rect2(24,24,84,64),"II","pause",c)
-	var progress=float(r.hits%10)/10
-	if r.max_hp>0:
-		progress=float(r.hp)/r.max_hp
-	draw_rect(Rect2(s.x*0.15,s.y*0.265,s.x*0.7,4),Color("#243343"))
-	draw_rect(Rect2(s.x*0.15,s.y*0.22,s.x*0.7*progress,4),c)
-	if r.rule==6 and transition==0:
-		line(r.gap+0.04,r.gap+0.96,Color("#ffffff"),5)
-	else:
-		line(0,1,Color("#8297ab"),2)
-	if r.dual():
-		line(0,1,Color("#8297ab"),1.6,0.67)
-	if transition==0:
-		for o in r.obstacles:
-			var p=point(o.x,0.67 if o.y==1 else 1.0)
-			draw_colored_polygon(PackedVector2Array([p+Vector2(0,-10),p+Vector2(10,0),p+Vector2(0,10),p+Vector2(-10,0)]),Color("#ff7188"))
-		if r.rule==10:
-			var p=point(r.portal,0.67 if r.ring==1 else 1.0)
-			draw_arc(p,19,0,TAU,48,c,2,true)
-		var w=r.hit_width()
-		var scale_ring=0.67 if r.target_ring==1 else 1.0
-		if r.rule==5:
-			line(r.target+0.35-w/2,r.target+0.35+w/2,Color("#d96a7f"),4)
-		if r.rule!=7 or r.age<0.9:
-			line(r.target-w/2,r.target+w/2,Color(c,0.16),12,scale_ring)
-			line(r.target-w/2,r.target+w/2,c,4,scale_ring)
-			line(r.target-w*0.16,r.target+w*0.16,Color.WHITE,2,scale_ring)
-		if r.rule==8:
-			draw_arc(center,75,-PI/2,-PI/2+TAU*clampf(1-r.age/maxf(3,1.35/r.speed),0,1),64,c,2,true)
-	if shape!=7:
-		text_at("×"+str(mini(10,1+int(r.combo/3))),center.y+10,64,Color(c,0.8))
-		text_at("الرنين",center.y+45,15,Color("#738ca1"))
-	if r.rule==4:
-		draw_ball(fposmod(r.active_t()+0.5,1),1,false)
-	draw_ball(r.active_t(),ring_visual)
-	for q in waves:
-		if q.age>=0:
-			draw_arc(q.p,10+q.age*145,0,TAU,64,Color(c,clampf(1-q.age/0.8,0,1)*0.7),1.5,true)
-	for q in sparks:
-		draw_circle(q.p,2,Color(c,clampf(1-q.age/0.65,0,1)))
-	if flash>0:
-		draw_rect(Rect2(Vector2(3,3),s-Vector2(6,6)),Color(1,0.2,0.3,flash),false,3)
-	text_at(message if message_time>0 else ("اضغط مطولاً للإبطاء" if r.rule==0 else Rules.NAMES[r.rule]),s.y*0.81,36,c)
-	if r.event_left>0:
-		text_at(r.event_name,s.y*0.865,20,c)
-	draw_rect(Rect2(s.x*0.2,s.y*0.89,s.x*0.6,4),Color("#243343"))
-	draw_rect(Rect2(s.x*0.2,s.y*0.89,s.x*0.6*r.energy/r.max_energy,4),c)
-	if mode!="zen":
-		for i in range(data.powers.size()):
-			var k=int(data.powers[i])
-			panel(Rect2(s.x*(0.1+i*0.42),s.y*0.88,s.x*0.38,s.y*0.09),POWER_NAMES[k],"power:"+str(k),c,"",not k in used)
+	preload("res://systems/hud.gd").render(self)
+
+func secret_available(i):
+	return i in data.secrets or int(data.stars.get(str(i)+":5",0))>=3
+
+func mode_title():
+	for entry in Catalog.MODES:
+		if entry[0]==mode:return entry[1 if data.arabic else 2]
+	return trn("Secret stage","مرحلة سرية") if mode=="secret" else trn("Endless","اللعب اللانهائي")
 
 func _draw():
-	var s=size_screen()
-	var c=COLORS[world]
-	buttons.clear()
-	if state=="intro":
-		draw_rect(Rect2(Vector2.ZERO,s),Color.BLACK)
-	else:
-		for j in range(96):
-			draw_rect(Rect2(0,s.y*j/96.0,s.x,s.y/96.0+1),Color("#e8e8f4").lerp(Color("#9daecf"),j/95.0))
-		for j in range(32,0,-1):
-			draw_circle(Vector2(s.x/2,s.y*0.42),s.x*0.78*j/32.0,Color(1,1,1,0.013),true,-1,true)
-	if state!="intro":
-		for i in range(42):
-			draw_circle(Vector2(fposmod(i*137.3,s.x),fposmod(i*211.7,s.y)),1,Color(c,0.08+0.06*sin(clock+i)))
-	match state:
-		"intro","menu":
-			var ground=Vector2(s.x/2,s.y*0.73)
-			if impact<0:
-				var y=bounce()
-				if fall>=0:
-					y=lerpf(fall_y,ground.y,pow(clampf((clock-fall)/0.52,0,1),2))
-				draw_circle(Vector2(ground.x,y),8,Color.WHITE)
-			else:
-				var e=clock-impact
-				glow(ground,c,s.x*0.85)
-				for i in range(8):
-					var a=e-i*0.16
-					if a>=0 and a<3.2:
-						var pts=PackedVector2Array()
-						var rad=8+a*s.x*0.36
-						for j in range(97):
-							var t=j*TAU/96
-							pts.append(ground+Vector2(cos(t)*rad,sin(t)*rad*0.28))
-						draw_polyline(pts,Color(c,(1-a/3.2)*0.8),1.5,true)
-			if state=="menu":
-				text_at("نبض الرنين",s.y*0.12,80)
-				text_at("PULSE : RESONANCE",s.y*0.165,28,c)
-				draw_core(Vector2(s.x/2,s.y*0.38),s.x*0.205)
-				draw_stage_strip(s,c)
-				panel(Rect2(s.x*0.08,s.y*0.76,s.x*0.84,s.y*0.09),"ابدأ المرحلة "+str(selected_stage),"stage_start",c)
-				panel(Rect2(s.x*0.08,s.y*0.86,s.x*0.84,s.y*0.085),"اللعب اللانهائي","endless",c)
-				panel(Rect2(s.x*0.25,s.y*0.02,s.x*0.5,s.y*0.055),"التجهيزات","setup",c)
-				pass
-		"worlds":
-			header(trn("WORLDS","العوالم"))
-			for i in range(5):
-				row_button(i,AR_WORLDS[i] if data.arabic else WORLDS[i],"world:"+str(i),str(data.unlock[i])+" / 20",true,COLORS[i])
-		"map":
-			header(AR_WORLDS[world] if data.arabic else WORLDS[world])
-			for i in range(20):
-				var x=i%4
-				var y=int(i/4)
-				var k=str(world)+":"+str(i+1)
-				panel(Rect2(s.x*(0.08+x*0.22),s.y*(0.18+y*0.105),s.x*0.18,s.y*0.08),str(i+1),"level:"+str(i+1),c,"★".repeat(int(data.stars.get(k,0))),i+1<=data.unlock[world])
-			row_button(6,"SECRET","secret","3 stars in level 5",int(data.stars.get(str(world)+":5",0))==3)
-			row_button(7,"BOSS PRACTICE","boss")
-		"game":
-			draw_game()
-		"pause":
-			header(trn("PAUSED","توقف مؤقت"))
-			row_button(0,trn("RESUME","متابعة"),"resume")
-			row_button(1,trn("RESTART","إعادة"),"retry")
-			row_button(2,trn("التجهيزات","التجهيز"),"setup")
-			row_button(3,trn("الرئيسية","الرئيسية"),"home")
-		"result":
-			text_at("اكتملت المرحلة" if won else "انتهت الجولة",s.y*0.22,44,c)
-			text_at(str(r.score),s.y*0.33,78)
-			text_at("★".repeat(result_stars)+"☆".repeat(3-result_stars),s.y*0.39,42,Color("#f1d38e"))
-			text_at("HITS "+str(r.hits)+"   PERFECT "+str(r.perfect),s.y*0.45,25)
-			text_at("GEMS +"+str(reward),s.y*0.49,30,c)
-			row_button(4,"التالي","next","",won and ((mode=="campaign" and (world*20+level)<100 and not practice) or (mode=="journey" and journey_depth<6)))
-			row_button(5,"إعادة المحاولة","retry")
-			row_button(6,"الرئيسية","home")
-		"setup":
-			header("التجهيزات")
-			row_button(0,"الصعوبة","difficulty",["سهل","عادي","صعب","خبير","كابوس"][int(data.difficulty)])
-			row_button(1,"كرات الطاقة","shop","GEMS "+str(data.gems))
-			row_button(2,"التطويرات","lab")
-			row_button(3,"المهمات","missions")
-			row_button(4,"القدرات","powers")
-			row_button(5,"أنماط اللعب","modes")
-			row_button(6,"الإحصائيات","stats")
-			row_button(7,"الإعدادات","settings")
-		"difficulty":
-			header("الصعوبة")
-			for i in range(5):
-				row_button(i,["سهل","عادي","صعب","خبير","كابوس"][i],"diff:"+str(i),"مختار" if data.difficulty==i else "")
-		"shop":
-			header("ORBS  ◇ "+str(data.gems))
-			for j in range(6):
-				var i=shop_page*6+j
-				if i>=BALLS.size():
-					break
-				row_button(j,BALLS[i],"orb:"+str(i),"مجهزة" if data.orb==i else "مملوكة" if i in data.owned else str(COSTS[i])+" GEMS",i in data.owned or data.gems>=COSTS[i],Color.from_hsv(fposmod(i*0.137,1),0.45,1))
-			row_button(6,"المزيد","shop_next")
-		"lab":
-			header("التطويرات")
-			for i in range(3):
-				row_button(i,["TARGET +3%","ENERGY +15","REWARDS +5%"][i],"up:"+str(i),str(data.up[i])+"/5  ◇ "+str(40*(int(data.up[i])+1)),data.up[i]<5 and data.gems>=40*(int(data.up[i])+1))
-			row_button(4,"ORB UPGRADE","orb_up",str(data.orb_levels[int(data.orb)])+"/5",data.orb_levels[int(data.orb)]<5 and data.gems>=30*int(data.orb_levels[int(data.orb)]))
-		"powers":
-			header("القدرات")
-			for i in range(4):
-				row_button(i,POWER_NAMES[i],"select_power:"+str(i),"مجهزة" if i in data.powers else "اختيار")
-		"missions":
-			header("المهمات اليومية")
-			var vals=[data.daily_hits,data.daily_combo,data.daily_worlds.size(),data.daily_boss]
-			var goals=[30,15,3,1]
-			for i in range(4):
-				row_button(i,["30 HITS","15 COMBO","3 WORLDS","BOSS WITHOUT POWERS"][i],"claim:"+str(i),str(vals[i])+"/"+str(goals[i]),vals[i]>=goals[i] and not i in data.claimed)
-		"stats":
-			header("الإحصائيات")
-			var keys=["hits","perfect","combo","runs","bosses","journeys","best","xp"]
-			for i in range(keys.size()):
-				text_at(keys[i].to_upper()+"   "+str(data[keys[i]]),s.y*(0.22+i*0.085),30,c)
-		"settings":
-			header("الإعدادات")
-			for i in range(4):
-				var k=["sound","fx","vibration","arabic"][i]
-				row_button(i,k.to_upper(),"toggle:"+k,"تشغيل" if data[k] else "إيقاف")
-		"modes":
-			header("أنماط اللعب")
-			var modes=["survival","nightmare","daily","weekly","zen","journey","training"]
-			for i in range(modes.size()):
-				row_button(i,modes[i].to_upper(),"mode:"+modes[i])
-		"training":
-			header("التدريب")
-			for i in range(11):
-				panel(Rect2(s.x*(0.07+(i%2)*0.46),s.y*(0.18+int(i/2)*0.115),s.x*0.40,s.y*0.09),Rules.NAMES[i],"train:"+str(i),c)
-		"journey":
-			header("UNKNOWN JOURNEY")
-			text_at(str(journey_depth+1)+"/6  HP "+str(journey_life),s.y*0.16,26,c)
-			if journey_depth==5:
-				row_button(1,"FINAL BOSS","route:boss")
-			else:
-				row_button(1,"FIGHT","route:fight")
-				row_button(2,"ELITE","route:elite")
-				row_button(3,"REST" if journey_life<5 else "TREASURE","route:rest" if journey_life<5 else "route:treasure")
+	preload("res://systems/screens.gd").render(self)
+
+func difficulty_name(i):
+	return label([["سهل","Easy"],["عادي","Normal"],["صعب","Hard"],["خبير","Expert"],["كابوس","Nightmare"]][i])
+
+func orb_perk(i):
+	var kind=[0,1,2,3,4,5][i] if i<6 else [6,1,4,2][i%4]
+	return label([["طاقة رنين متوازنة","Balanced resonance"],["نقاط إضافية لكل إصابة","Bonus points per hit"],["حركة أبطأ لدقة أعلى","Slower movement"],["درع عند بداية الجولة","Start with a shield"],["قوس إصابة أوسع","Wider target arc"],["بلورات إضافية لكل جولة","Extra crystal rewards"],["احتياطي طاقة أكبر","Larger energy reserve"]][kind])
 
 func bounce():
 	return size_screen().y*0.73-150-absf(sin(clock*2.4))*180
@@ -628,42 +543,47 @@ func action(a):
 	var k=parts[0]
 	var v=parts[1] if parts.size()>1 else ""
 	var i=int(v) if v.is_valid_int() else 0
+	sound(0.8 if k=="back" else 1.08,"power" if k=="power" else "tap")
+	queue_redraw()
 	match k:
-		"home":
+		"home","skip":
+			history.clear()
 			go("menu")
-		"back":
-			if state=="worlds":
-				go("menu")
-			elif state=="map":
-				go("worlds")
-			elif state=="pause":
-				go("game")
-			elif state=="setup":
-				go("menu")
-			else:
-				go("setup")
-		"worlds","setup","difficulty","lab","missions","powers","stats","settings","modes":
-			go(k)
+		"back":back()
+		"setup","difficulty","lab","missions","powers","stats","settings","modes","special","achievements","leaderboard","confirm_reset":
+			open_page(k)
 		"shop":
-			shop_page=0
-			go("shop")
-		"shop_next":
-			shop_page=(shop_page+1)%4
-		"stage_page":
-			stage_page=clampi(stage_page+i,0,19)
-		"stage_pick":
-			selected_stage=i
-		"stage_start":
-			start_game("campaign",int((selected_stage-1)/20),(selected_stage-1)%20+1)
-		"world":
-			world=i
-			go("map")
-		"level":
-			start_game("campaign",world,i)
-		"secret":
-			start_game("secret",world,15)
-		"boss":
-			start_game("campaign",world,20,true)
+			gallery=int(data.orb)
+			open_page(k)
+		"gallery":gallery=posmod(gallery+i,BALLS.size())
+		"buy":action("orb:"+str(gallery))
+		"stage_pick":selected_stage=i
+		"stage_start":start_game("campaign",int((selected_stage-1)/20),(selected_stage-1)%20+1)
+		"trainboss":
+			var n=(i+1)*10-1
+			start_game("campaign",int(n/20),n%20+1,true)
+		"hidden":
+			if secret_available(i):start_game("secret",i,15)
+		"theme":
+			data.theme=(int(data.theme)+1)%4
+			save()
+		"quality":
+			data.quality=(int(data.quality)+1)%3
+			data.fx=data.quality>0
+			save()
+		"cycle":
+			data[v]=(int(data[v])+1)%5
+			if v=="volume":data.sound=data.volume>0
+			save()
+		"erase":
+			data=default_data.duplicate(true)
+			reset_daily()
+			save()
+			save()
+			selected_stage=1
+			offset=0
+			history.clear()
+			go("menu")
 		"endless":
 			start_game("endless")
 		"pause":
@@ -686,6 +606,7 @@ func action(a):
 			save()
 		"orb":
 			if not i in data.owned:
+				if data.gems<COSTS[i]:return
 				data.gems-=COSTS[i]
 				data.owned.append(i)
 			data.orb=i
@@ -715,13 +636,18 @@ func action(a):
 					2:r.wide=5
 					3:r.boost=5
 		"claim":
-			if not i in data.claimed:
+			if i==4:
+				if data.week_hits>=200 and not data.week_claim:
+					data.week_claim=true
+					data.gems+=80
+					save()
+			elif not i in data.claimed:
 				data.claimed.append(i)
 				data.gems+=[25,35,40,50][i]
 				save()
 		"mode":
 			if v=="training":
-				go("training")
+				open_page("training")
 			elif v=="journey":
 				journey_depth=0
 				journey_life=4
@@ -746,62 +672,93 @@ func action(a):
 				start_game("journey",rng.randi_range(0,4),20 if v=="boss" else 3+journey_depth)
 
 func _input(event):
-	var pressed=false
-	var released=false
 	var pos=Vector2.ZERO
-	if event is InputEventScreenTouch:
-		if event.index!=0:
-			return
-		pressed=event.pressed
-		released=not pressed
-		pos=event.position
-	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not OS.has_feature("android"):
-		pressed=event.pressed
-		released=not pressed
-		pos=event.position
-	else:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		if event.index!=0:return
+		pos=event.position-position
+	elif event is InputEventMouse:
+		if event.device==InputEvent.DEVICE_ID_EMULATION:return
+		pos=event.position-position
+	else:return
+	if event is InputEventScreenDrag or event is InputEventMouseMotion:
+		if dragging:
+			var pitch=size_screen().x*.185
+			var prev=offset
+			offset=clampf(drag_offset+(drag_origin.x-pos.x)/pitch,0,95)
+			rail_velocity=clampf((offset-prev)*38,-24,24)
+			if absf(pos.x-drag_origin.x)>10:press_action=""
 		return
-	if released:
+	if event is InputEventMouseButton and event.button_index!=MOUSE_BUTTON_LEFT:return
+	if event.pressed:
+		press_action=""
+		for b in buttons:
+			if b.rect.has_point(pos):
+				press_action=b.action
+				break
+		if state=="menu" and pos.y/size_screen().y>.60 and pos.y/size_screen().y<.75:
+			dragging=true
+			drag_origin=pos
+			drag_offset=offset
+			rail_velocity=0
+		elif press_action=="" and state=="intro" and fall<0:
+			fall_y=bounce()
+			fall=clock
+		elif press_action=="" and state=="game" and pos.y>size_screen().y*.22 and pos.y<size_screen().y*.80:
+			held=true
+			held_time=0
+		queue_redraw()
+	else:
+		var selected=press_action
+		press_action=""
+		dragging=false
+		if event is InputEventScreenTouch and event.canceled:
+			held=false
+			return
 		if held and state=="game":
 			held=false
 			play_tap()
-		return
-	if not pressed:
-		return
-	if state=="intro":
-		if fall<0:
-			fall_y=bounce()
-			fall=clock
-		return
-	for b in buttons.duplicate():
-		if b.rect.has_point(pos):
-			action(b.action)
-			return
-	if state=="game":
-		var s=size_screen()
-		if pos.y>s.y*0.24 and pos.y<s.y*0.81:
-			held=true
-			held_time=0
+		elif selected!="":
+			for b in buttons:
+				if b.action==selected and b.rect.has_point(pos):
+					action(selected)
+					break
+		queue_redraw()
 
-func draw_core(p,rad):
-	for i in range(64,0,-1):
-		var t=float(i)/64
-		var col=Color("#24223f").lerp(Color("#ffffff"),pow(1-t,0.7))
-		if t>0.88:
-			col=Color("#6b579f").lerp(Color("#24223f"),(1-t)/0.12)
-		draw_circle(p+Vector2(-rad*0.26,-rad*0.30)*(1-t),rad*t,col,true,-1,true)
-	for j in range(3):
-		var pts=PackedVector2Array()
-		for i in range(121):
-			var a=i*TAU/120
-			pts.append(p+Vector2(cos(a)*rad*(1.54+j*0.1),sin(a)*rad*(0.45+j*0.06)).rotated(clock*0.12+j*1.05))
-		draw_polyline(pts,Color(1,1,1,0.75),3,true)
+func ellipse(p,radii,tilt,col,begin=0.,end=TAU):
+	var pts=PackedVector2Array()
+	for i in range(81):
+		var a=lerpf(begin,end,i/80.)
+		pts.append(p+Vector2(cos(a)*radii.x,sin(a)*radii.y).rotated(tilt))
+	draw_polyline(pts,col,2,true)
+
+func draw_core(p,rad,orb=-1):
+	if orb<0:orb=int(data.orb)
+	var c=art.orb_color(orb)
+	var tilt=-.31+.055*sin(clock*.36)
+	glow(p,c,rad*1.32)
+	ellipse(p,Vector2(rad*1.66,rad*.47),tilt,Color(c,.68))
+	ellipse(p,Vector2(rad*1.38,rad*.64),tilt+.98,Color(1,1,1,.88))
+	art.sphere(p,rad,orb,clock)
+	var a=clock*.56
+	var satellite=p+Vector2(cos(a)*rad*1.66,sin(a)*rad*.47).rotated(tilt)
+	draw_circle(satellite,5,Color.WHITE,true,-1,true)
+	# The near half crosses the glass, the far half is occluded by the sprite.
+	art.near_ring.position=p
+	art.near_ring.radius=rad
+	art.near_ring.tilt=tilt
+	art.near_ring.visible=true
+	art.near_ring.queue_redraw()
 
 func draw_stage_strip(s,c):
-	text_at("رحلة الرنين   "+str(selected_stage)+" / 100",s.y*0.61,44,c)
-	for j in range(5):
-		var n=stage_page*5+j+1
-		var k=str(int((n-1)/20))+":"+str((n-1)%20+1)
-		panel(Rect2(s.x*(0.12+j*0.153),s.y*0.64,s.x*0.14,s.y*0.075),str(n),"stage_pick:"+str(n),Color.WHITE if n==selected_stage else c,"زعيم" if n%10==0 else "★".repeat(int(data.stars.get(k,0))))
-	panel(Rect2(s.x*0.015,s.y*0.64,s.x*0.09,s.y*0.075),"<","stage_page:-1",c)
-	panel(Rect2(s.x*0.89,s.y*0.64,s.x*0.09,s.y*0.075),">","stage_page:1",c)
+	text_at(trn("Resonance journey","رحلة الرنين"),s.y*.585,36,c)
+	var pitch=s.x*.185
+	var start=int(floor(offset))
+	for j in range(start,mini(100,start+7)):
+		var n=j+1
+		var x=s.x*.13+(j-offset)*pitch
+		var selected=n==selected_stage
+		var h=s.y*(.081 if selected else .068)
+		var key=str(int(j/20))+":"+str(j%20+1)
+		var stars=int(data.stars.get(key,0))
+		var sub=("♛ " if n%10==0 else "")+"★".repeat(clampi(stars,0,3))
+		panel(Rect2(x-pitch*.43,s.y*.676-h/2,pitch*.86,h),str(n),"stage_pick:"+str(n),c,sub)
