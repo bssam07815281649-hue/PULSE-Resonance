@@ -39,6 +39,11 @@ jobs:
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.6.tres"
           test -x "$JAVA_HOME/bin/java"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+      - name: Godot runtime smoke test
+        run: |
+          godot --headless --editor --import --path . 2>&1 | tee /tmp/import.log
+          godot --headless --path . --quit-after 180 2>&1 | tee /tmp/runtime.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/import.log /tmp/runtime.log; then exit 1; fi
       - name: Import and export
         run: |
           godot --headless --editor --import --path .
