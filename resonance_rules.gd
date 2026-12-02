@@ -1,0 +1,207 @@
+extends RefCounted
+
+const NAMES = ["Timing","Reverse","Gravity","Moving target","Twin orbs","Decoy","Broken orbit","Memory","Timed","Tempo","Portal"]
+const POOLS = [[0,3,7,1],[2,4,10,0],[5,6,2,8],[7,8,9,3],[10,4,1,6,2,8]]
+const ALL = [0,2,4,6,10,3,7,8,5,9,1]
+var rng = RandomNumberGenerator.new()
+var t = 0.0
+var target = 0.4
+var speed = 0.15
+var width = 0.09
+var direction = 1.0
+var rule = 0
+var ring = 0
+var target_ring = 0
+var active = 0
+var gap = 0.4
+var portal = 0.4
+var obstacles = []
+var age = 0.0
+var guard = 0.0
+var difficulty = 1
+var hits = 0
+var misses = 0
+var combo = 0
+var best_combo = 0
+var score = 0
+var lives = 3
+var perfect = 0
+var shield = false
+var energy = 100.0
+var max_energy = 100.0
+var slow = 0.0
+var wide = 0.0
+var boost = 0.0
+var hp = 0
+var max_hp = 0
+var phase = 0
+var goal = 20
+var zen = false
+var point_multiplier = 1.0
+var event_name = ""
+var event_left = 0.0
+var bonus = 0
+var portal_used = false
+
+func wrap(v):
+	return fposmod(v, 1.0)
+
+func distance(a,b):
+	return absf(wrapf(a-b,-0.5,0.5))
+
+func ahead(a,b):
+	return wrap((b-a)*direction)
+
+func active_t():
+	return wrap(t + (0.5 if rule == 4 and active == 1 else 0.0))
+
+func dual():
+	return rule == 2 or rule == 10
+
+func hit_width():
+	return width * (1.45 if wide > 0 else 1.0)
+
+func new_target():
+	target_ring = 1-ring if dual() else 0
+	for i in range(100):
+		var q = wrap(active_t()+direction*rng.randf_range(0.24,0.64))
+		if rule == 6 and distance(q,gap)<0.13:
+			continue
+		if rule == 10 and distance(q,portal)<0.12:
+			continue
+		var safe = true
+		for o in obstacles:
+			if o.y == target_ring and distance(q,o.x)<0.12:
+				safe = false
+		if safe:
+			target=q
+			break
+	age=0.0
+	portal_used=false
+
+func set_rule(k):
+	rule=k
+	ring=0
+	active=0
+	obstacles.clear()
+	gap=wrap(t+direction*0.36)
+	portal=wrap(t+direction*0.28)
+	if k==2:
+		for i in range(1+int(difficulty/2)):
+			obstacles.append(Vector2(wrap(t+direction*(0.34+i*0.23)),i%2))
+	new_target()
+	guard=0.4
+
+func configure(w,l,d,mode,seed_value):
+	rng.seed=seed_value
+	difficulty=d
+	speed=0.125+w*0.009+l*0.0015+d*0.025
+	width=maxf(0.036,0.12-d*0.017-l*0.0007)
+	lives=[5,3,3,2,2][d]
+	zen=mode=="zen"
+	if mode=="nightmare":
+		lives=1
+	if mode=="survival":
+		lives=5
+	goal=12+int(l/4)*4 if mode=="campaign" else 25 if mode=="daily" or mode=="secret" else 40 if mode=="weekly" else 12 if mode=="training" or mode=="journey" else 999999
+	if mode=="campaign" and l in [10,20]:
+		max_hp=100 if l==10 else 180
+		hp=max_hp
+
+func fail():
+	if guard>0:
+		return ""
+	misses+=1
+	combo=0
+	guard=0.55
+	if shield:
+		shield=false
+	elif not zen:
+		lives-=1
+	new_target()
+	return "MISS"
+
+func step(dt,holding):
+	guard=maxf(0,guard-dt)
+	slow=maxf(0,slow-dt)
+	wide=maxf(0,wide-dt)
+	boost=maxf(0,boost-dt)
+	event_left=maxf(0,event_left-dt)
+	var factor=1.0
+	if holding and energy>0:
+		energy=maxf(0,energy-dt*25)
+		factor*=0.42
+	else:
+		energy=minf(max_energy,energy+dt*3)
+	if slow>0:
+		factor*=0.55
+	if event_left>0:
+		if event_name=="Freeze":
+			factor*=0.7
+		if event_name=="Rush":
+			factor*=1.2
+	if rule==9:
+		factor*=1+0.25*sin(age*4)
+	age+=dt
+	var old=t
+	var travel=speed*dt*factor
+	t=wrap(t+direction*travel)
+	if rule==3:
+		target=wrap(target+dt*0.035)
+	if rule==2:
+		for o in obstacles:
+			if o.y==ring and ahead(old,o.x)<=travel+0.008 and guard<=0:
+				return fail()
+	if rule==6 and ahead(old,gap)<=travel+0.012 and guard<=0:
+		t=wrap(gap+direction*0.065)
+		return fail()
+	if rule==8 and age>maxf(3,1.35/speed):
+		return fail()
+	if rule==7 and age>1.4/speed:
+		new_target()
+	return ""
+
+func tap():
+	if guard>0:
+		return ""
+	var d=distance(active_t(),target)
+	var valid=d<=hit_width()/2 and (not dual() or ring==target_ring)
+	if rule==2 and not valid:
+		ring=1-ring
+		guard=0.12
+		return "SWITCH"
+	if rule==10 and not portal_used and distance(t,portal)<0.045:
+		ring=1-ring
+		portal_used=true
+		guard=0.12
+		return "PORTAL"
+	if rule==6 and ahead(t,gap)>0.025 and ahead(t,gap)<0.14:
+		t=wrap(gap+direction*0.065)
+		guard=0.12
+		return "JUMP"
+	if not valid:
+		return fail()
+	hits+=1
+	combo+=1
+	best_combo=maxi(best_combo,combo)
+	var p=d<hit_width()*0.16
+	if p:
+		perfect+=1
+	score+=int(10*minf(10,1+floorf(combo/3.0))*(1.5 if p else 1.0)*point_multiplier*(2 if boost>0 or (event_left>0 and event_name=="Fever") else 1))
+	energy=minf(max_energy,energy+12)
+	speed=minf(0.56,speed+0.0025)
+	width=maxf(0.032,width-0.0006)
+	if hp>0:
+		hp=maxi(0,hp-(15 if p else 10))
+		phase=0 if hp>max_hp*0.65 else 1 if hp>max_hp*0.3 else 2
+	if rule==4:
+		active=1-active
+	if rule==1:
+		direction=-direction
+	if hits%5==0:
+		bonus+=2
+	if event_left>0 and event_name=="Treasure":
+		bonus+=1
+	new_target()
+	guard=0.1
+	return "PERFECT" if p else "GOOD"
