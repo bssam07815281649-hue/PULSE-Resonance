@@ -40,11 +40,15 @@ jobs:
                   await capture("stage_%d_start"%stage)
                   for hit in range(3):
                       game.transition=0
+                      game.r.guard=0
                       game.r.t=game.r.target
                       game.play_tap()
-                      await create_timer(.23).timeout
+                      await create_timer(.12).timeout
                   await capture("stage_%d_hits"%stage)
                   print("STAGE ",stage," HITS ",game.r.hits)
+                  if game.r.hits!=3:
+                      quit(1)
+                      return
               quit()
           EOF
           godot --headless --editor --import --path .
