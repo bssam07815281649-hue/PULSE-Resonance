@@ -118,9 +118,9 @@ func configure(w,l,d,mode,seed_value):
 	width=maxf(0.036,0.12-d*0.017-l*0.0007)
 	lives=[5,3,3,2,2][d]
 	if campaign_stage>0:
-		var cycle=mini(4,int((campaign_stage-1)/20))
-		speed=0.125+d*0.025+cycle*0.035+float((campaign_stage-1)%5)*0.003
-		width=maxf(.032,.12-d*.017-cycle*.006)
+		var cycle=int((campaign_stage-1)/5)
+		speed=0.125+d*0.025+cycle*0.009+float((campaign_stage-1)%5)*0.003
+		width=maxf(.032,.12-d*.017-cycle*.0016)
 		if campaign_stage>=91:lives=1
 	zen=mode=="zen"
 	if mode=="nightmare":
@@ -244,4 +244,4 @@ func tap():
 
 static func stage_difficulty(n):
 	if n>=81:return 4
-	return [0,1,2,4][int((n-1)%20/5)]
+	return [0,1,1,2,4][(n-1)%5]
