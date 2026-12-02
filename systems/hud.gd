@@ -30,6 +30,8 @@ static func render(game):
 			game.draw_arc(center,96+game.r.phase*4,a,a+2.4/blades,10,Color(c,.3),3,true)
 	if game.r.rule==6 and game.transition==0:
 		game.line(game.r.gap+0.04,game.r.gap+0.96,Color("#ffffff"),5)
+		draw_gap_tip(game,game.r.gap+0.04, -1.0,c)
+		draw_gap_tip(game,game.r.gap+0.96, 1.0,c)
 	else:
 		game.line(0,1,Color(c,.32),10)
 		game.line(0,1,Color.WHITE,5)
@@ -39,12 +41,7 @@ static func render(game):
 	if game.transition==0:
 		for o in game.r.obstacles:
 			var p=game.point(o.x,0.67 if o.y==1 else 1.0)
-			var crystal=PackedVector2Array([p+Vector2(0,-13),p+Vector2(10,-4),p+Vector2(8,8),p+Vector2(0,13),p+Vector2(-8,8),p+Vector2(-10,-4)])
-			game.draw_colored_polygon(crystal,Color("#a82e58"))
-			game.draw_colored_polygon(PackedVector2Array([crystal[0],crystal[1],p,crystal[5]]),Color("#ffb4c8"))
-			game.draw_colored_polygon(PackedVector2Array([p,crystal[1],crystal[2],crystal[3]]),Color("#e15a80"))
-			crystal.append(crystal[0])
-			game.draw_polyline(crystal,Color("#fff0f5"),1.6,true)
+			draw_sun(game,p)
 		if game.r.rule==10:
 			var p=game.point(game.r.portal,0.67 if game.r.ring==1 else 1.0)
 			game.draw_arc(p,19,0,TAU,48,c,2,true)
@@ -93,3 +90,35 @@ static func render(game):
 		for i in range(game.data.powers.size()):
 			var k=int(game.data.powers[i])
 			game.panel(Rect2(s.x*(.075+i*.44),s.y*.887,s.x*.41,s.y*.08),game.Catalog.POWER_ICONS[k]+"  "+game.label(game.Catalog.POWERS[k]),"power:"+str(k),c,"",not k in game.used)
+
+static func draw_sun(game,p):
+	var t=game.clock
+	for i in range(8,0,-1):
+		game.draw_circle(p,24.0+i*1.7,Color(1.0,.42,.08,.018),true,-1,true)
+	for j in range(12):
+		var a=j*TAU/12.0+t*.19
+		var length=5.0+3.0*sin(t*5.0+j*2.3)
+		var v=Vector2.from_angle(a)
+		var side=v.orthogonal()
+		var flame=PackedVector2Array([p+v*20-side*4,p+v*(25+length)+side*sin(t*4+j)*3,p+v*22+side*3])
+		game.draw_colored_polygon(flame,Color(1,.43,.07,.8))
+		game.draw_line(p+v*21,p+v*(24+length*.6),Color("#ffd36a"),1.8,true)
+	for i in range(24,0,-1):
+		var f=float(i)/24.0
+		var col=Color("#d64b13").lerp(Color("#ffdb78"),pow(1.0-f,.65))
+		game.draw_circle(p+Vector2(-5,-6)*(1.0-f),float(i),col,true,-1,true)
+	for j in range(7):
+		var a=j*2.399+t*.22
+		var q=p+Vector2.from_angle(a)*(7.0+float(j%3)*4.0)
+		game.draw_arc(q,4.0+j%3,a,a+1.7,9,Color(1,.83,.38,.58),1.4,true)
+	game.draw_arc(p,22.5,3.6,5.5,24,Color("#ffe8a3"),1.8,true)
+
+static func draw_gap_tip(game,t,sign_value,c):
+	var p=game.point(t,1.0)
+	var direction=(game.point(t+sign_value*.003,1.0)-p).normalized()
+	var side=direction.orthogonal()
+	var tip=PackedVector2Array([p+direction*11,p-direction*9+side*9,p-direction*5,p-direction*9-side*9])
+	game.draw_colored_polygon(tip,c)
+	var outline=tip.duplicate()
+	outline.append(tip[0])
+	game.draw_polyline(outline,Color.WHITE,1.8,true)
