@@ -198,6 +198,7 @@ func point(t,s=1.0):
 	return Vector2(z.x/2,z.y*0.485)+sample(t,shape).lerp(sample(t,next_shape),morph)*radius*s
 
 func start_game(m,w=0,l=1,p=false):
+	if m=="campaign" and not p and not stage_unlocked(w*20+l):return
 	reset_daily()
 	mode=m
 	world=w
@@ -205,7 +206,9 @@ func start_game(m,w=0,l=1,p=false):
 	practice=p
 	history.clear()
 	trail.clear()
-	if m=="campaign":selected_stage=w*20+l
+	if m=="campaign":
+		if not p and not stage_unlocked(w*20+l):return
+		selected_stage=w*20+l
 	r=Rules.new()
 	var d=Rules.stage_difficulty(w*20+l) if m=="campaign" else int(data.difficulty)
 	if m=="nightmare":
@@ -393,7 +396,7 @@ func _process(delta):
 		impact=clock
 		sound(1,"bell")
 		vibrate(18)
-	if state=="intro" and impact>=0 and clock-impact>1.15:
+	if state=="intro" and impact>=0 and clock-impact>1.65:
 		data.intro_seen=true
 		save()
 		go("menu")
@@ -558,7 +561,8 @@ func action(a):
 			open_page(k)
 		"gallery":gallery=posmod(gallery+i,BALLS.size())
 		"buy":action("orb:"+str(gallery))
-		"stage_pick":selected_stage=i
+		"stage_pick":
+			if stage_unlocked(i):selected_stage=i
 		"stage_start":start_game("campaign",int((selected_stage-1)/20),(selected_stage-1)%20+1)
 		"trainboss":
 			var n=(i+1)*10-1
@@ -602,6 +606,9 @@ func action(a):
 				go("journey")
 			else:
 				var n=world*20+level
+				if n>=100 or not stage_unlocked(n+1):
+					go("menu")
+					return
 				start_game("campaign",int(n/20),n%20+1)
 		"diff":
 			data.difficulty=i
@@ -748,7 +755,9 @@ func draw_core(p,rad,orb=-1):
 	art.sphere(p,rad,orb,clock)
 	var a=clock*.56
 	var satellite=p+Vector2(cos(a)*rad*1.66,sin(a)*rad*.47).rotated(tilt)
-	if state!="intro":draw_circle(satellite,5,Color.WHITE,true,-1,true)
+	if state=="menu":
+		art.orbit_player(satellite,20,orb,clock)
+		art.satellite.z_index=4 if sin(a)>=0 else -1
 	# The near half crosses the glass, the far half is occluded by the sprite.
 	art.near_ring.position=p
 	art.near_ring.radius=rad
@@ -768,8 +777,16 @@ func draw_stage_strip(s,c):
 		var key=str(int(j/20))+":"+str(j%20+1)
 		var stars=int(data.stars.get(key,0))
 		text_at(difficulty_name(Rules.stage_difficulty(n)),s.y*.676-h/2-15,24,c,x,pitch*.84)
-		var sub=("♛ " if n%10==0 else "")+"★".repeat(clampi(stars,0,3))
-		panel(Rect2(x-pitch*.43,s.y*.676-h/2,pitch*.86,h),str(n),"stage_pick:"+str(n),c,sub)
+		var unlocked=stage_unlocked(n)
+		var sub=(("♛ " if n%10==0 else "")+"★".repeat(clampi(stars,0,3))) if unlocked else trn("Locked","مقفلة")
+		panel(Rect2(x-pitch*.43,s.y*.676-h/2,pitch*.86,h),str(n),"stage_pick:"+str(n),c,sub,unlocked)
 
 func stage_difficulty(n):
 	return Rules.stage_difficulty(n)
+
+func stage_unlocked(n):
+	if n<1 or n>100:return false
+	if n==1:return true
+	var prev=n-2
+	var own=n-1
+	return int(data.stars.get(str(int(prev/20))+":"+str(prev%20+1),0))>0 or int(data.stars.get(str(int(own/20))+":"+str(own%20+1),0))>0
