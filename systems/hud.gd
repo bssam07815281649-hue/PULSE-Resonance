@@ -64,7 +64,7 @@ static func render(game):
 		draw_preview_core(game,center,c)
 		var remaining=clampf(1-game.r.age/maxf(.01,game.r.attack_limit),0,1)
 		var danger=Color("#ef536c") if remaining<.35 else Color("#45d6c6")
-		game.draw_arc(center,120,-PI/2,-PI/2+TAU*remaining,72,danger,5,true)
+		game.draw_arc(center,150,-PI/2,-PI/2+TAU*remaining,72,danger,5,true)
 		if game.r.warning_live:
 			game.line(game.r.warning_arc-.018,game.r.warning_arc+.018,Color("#ef536c"),9)
 			game.draw_circle(game.point(game.r.warning_arc),8,Color("#ffb2b9"),true,-1,true)
@@ -149,8 +149,16 @@ static func draw_preview_core(game,center,c):
 	if game.level==5 and progress>.65:accent=Color("#ef536c")
 	elif game.level==5 and progress>.3:accent=Color("#b68aff")
 	var pulse=game.preview_impact
-	var radius=64.0+game.level*3.0+pulse*9.0
+	var radius=83.0+game.level*4.0+pulse*12.0
 	game.glow(center,accent,radius*1.8)
+	for j in range(3):
+		var orbit=radius+28+j*11
+		var angle=game.clock*(.35+j*.18)*(1 if j%2==0 else -1)
+		game.draw_arc(center,orbit,angle,angle+2.2,48,Color(accent,.35),2,true)
+	for j in range(24):
+		var a=TAU*j/24.0+game.clock*.09
+		var v=Vector2.from_angle(a)
+		game.draw_line(center+v*(radius+24),center+v*(radius+29+(5 if j%4==0 else 0)),Color(accent,.35),2,true)
 	for i in range(6,0,-1):
 		game.draw_circle(center,radius*i/6.0,Color(accent,.10+pulse*.05),true,-1,true)
 	var count=game.r.goal
