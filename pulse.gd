@@ -6,8 +6,10 @@ const WORLDS = ["ENERGY","GRAVITY","CHAOS","TIME","VOID"]
 const AR_WORLDS = ["الطاقة","الجاذبية","الفوضى","الزمن","الفراغ"]
 const BALLS = ["Pulse","Flame","Ice","Ghost","Sun","Void","Pearl","Jade","Ruby","Amber","Nova","Moon","Comet","Quartz","Aurora","Ocean","Solar","Nebula","Eclipse","Prism"]
 const COSTS = [0,35,45,75,90,150,180,200,220,240,260,280,300,330,360,400,450,500,550,650]
-const POWER_NAMES = ["Shield","Slow","Wide","Boost"]
-var data = {"gems":0,"xp":0,"best":0,"unlock":[1,1,1,1,1],"stars":{},"secrets":[],"owned":[0],"orb":0,"orb_levels": [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"up":[0,0,0],"difficulty":1,"powers":[0,1],"sound":true,"fx":true,"vibration":true,"arabic":false,"hits":0,"misses":0,"perfect":0,"bosses":0,"runs":0,"combo":0,"journeys":0,"day":"","week":"","daily_hits":0,"daily_combo":0,"daily_worlds":[],"daily_boss":0,"claimed":[],"daily_win":false,"weekly_win":false}
+const POWER_NAMES = ["الدرع","الإبطاء","توسيع الهدف","المضاعفة"]
+var data = {"gems":0,"xp":0,"best":0,"unlock":[1,1,1,1,1],"stars":{},"secrets":[],"owned":[0],"orb":0,"orb_levels": [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"up":[0,0,0],"difficulty":1,"powers":[0,1],"sound":true,"fx":true,"vibration":true,"arabic":true,"hits":0,"misses":0,"perfect":0,"bosses":0,"runs":0,"combo":0,"journeys":0,"day":"","week":"","daily_hits":0,"daily_combo":0,"daily_worlds":[],"daily_boss":0,"claimed":[],"daily_win":false,"weekly_win":false}
+var selected_stage=1
+var stage_page=0
 var state="intro"
 var clock=0.0
 var fall=-1.0
@@ -95,6 +97,7 @@ func load_save():
 				for k in data.keys():
 					if v.has(k):
 						data[k]=v[k]
+	data.arabic=true
 	reset_daily()
 
 func save():
@@ -224,7 +227,9 @@ func start_game(m,w=0,l=1,p=false):
 func rule_for(h):
 	if mode=="training":
 		return training
-	var pool=Rules.ALL if mode in ["endless","survival","nightmare","daily","weekly"] else Rules.POOLS[world]
+	var pool=Rules.ALL
+	if mode=="campaign":
+		return pool[(int((world*20+level-1)/5)+int(h/4))%mini(11,2+int((world*20+level-1)/8))]
 	return pool[int(h/4)%pool.size()]
 
 func effect(pos):
@@ -268,7 +273,7 @@ func play_tap():
 		transition=0.85
 		r.score+=50
 	if r.max_hp>0 and old_phase!=r.phase:
-		r.set_rule(Rules.POOLS[world][r.phase%Rules.POOLS[world].size()])
+		r.set_rule(Rules.ALL[(world*2+r.phase+level)%11])
 	elif r.hits%4==0 and mode!="training" and r.max_hp==0:
 		r.set_rule(rule_for(r.hits))
 	if r.hits%7==0 and not mode in ["training","zen","daily","weekly"]:
@@ -374,13 +379,13 @@ func panel(rect,title,action,c=Color("#9ce6ff"),sub="",enabled=true):
 	var z=rect.size
 	var cut=minf(18,z.y*0.2)
 	var poly=PackedVector2Array([p+Vector2(cut,0),p+Vector2(z.x-cut,0),p+Vector2(z.x,cut),p+z-Vector2(cut,0),p+Vector2(0,z.y-cut),p+Vector2(0,cut)])
-	draw_colored_polygon(poly,Color("#101c29") if enabled else Color("#080d14"))
+	draw_colored_polygon(poly,Color("#1b1929") if enabled else Color("#080d14"))
 	poly.append(poly[0])
 	draw_polyline(poly,Color(c,0.55 if enabled else 0.14),1.4,true)
-	var fs=mini(30,int(z.x/maxf(4,str(title).length())*1.5))
+	var fs=mini(42,int(z.x/maxf(4,str(title).length())*1.5))
 	text_at(title,p.y+z.y*(0.53 if sub!="" else 0.64),fs,Color(c,1 if enabled else 0.35),rect.get_center().x)
 	if sub!="":
-		text_at(sub,p.y+z.y*0.79,17,Color("#849bb0"),rect.get_center().x)
+		text_at(sub,p.y+z.y*0.79,25,Color("#849bb0"),rect.get_center().x)
 	if enabled:
 		buttons.append({"rect":rect,"action":action})
 
@@ -414,7 +419,7 @@ func draw_ball(t,s,active=true):
 
 func draw_game():
 	var s=size_screen()
-	var c=COLORS[world]
+	var c=Color("#c5b4f4")
 	var center=Vector2(s.x/2,s.y*0.49)
 	glow(center,c,s.x*0.6)
 	text_at(str(r.score),s.y*0.105,62)
@@ -427,7 +432,7 @@ func draw_game():
 	draw_rect(Rect2(s.x*0.15,s.y*0.22,s.x*0.7,4),Color("#243343"))
 	draw_rect(Rect2(s.x*0.15,s.y*0.22,s.x*0.7*progress,4),c)
 	if r.rule==6 and transition==0:
-		line(r.gap+0.04,r.gap+0.96,Color("#8297ab"),2)
+		line(r.gap+0.04,r.gap+0.96,Color("#e2e1ed"),3)
 	else:
 		line(0,1,Color("#8297ab"),2)
 	if r.dual():
@@ -451,7 +456,7 @@ func draw_game():
 			draw_arc(center,75,-PI/2,-PI/2+TAU*clampf(1-r.age/maxf(3,1.35/r.speed),0,1),64,c,2,true)
 	if shape!=7:
 		text_at("×"+str(mini(10,1+int(r.combo/3))),center.y+10,64,Color(c,0.8))
-		text_at("RESONANCE",center.y+45,15,Color("#738ca1"))
+		text_at("الرنين",center.y+45,15,Color("#738ca1"))
 	if r.rule==4:
 		draw_ball(fposmod(r.active_t()+0.5,1),1,false)
 	draw_ball(r.active_t(),ring_visual)
@@ -462,7 +467,7 @@ func draw_game():
 		draw_circle(q.p,2,Color(c,clampf(1-q.age/0.65,0,1)))
 	if flash>0:
 		draw_rect(Rect2(Vector2(3,3),s-Vector2(6,6)),Color(1,0.2,0.3,flash),false,3)
-	text_at(message if message_time>0 else ("HOLD TO SLOW" if r.rule==0 else Rules.NAMES[r.rule]),s.y*0.83,26,c)
+	text_at(message if message_time>0 else ("اضغط مطولاً للإبطاء" if r.rule==0 else Rules.NAMES[r.rule]),s.y*0.83,26,c)
 	if r.event_left>0:
 		text_at(r.event_name,s.y*0.865,20,c)
 	draw_rect(Rect2(s.x*0.2,s.y*0.89,s.x*0.6,4),Color("#243343"))
@@ -501,10 +506,13 @@ func _draw():
 							pts.append(ground+Vector2(cos(t)*rad,sin(t)*rad*0.28))
 						draw_polyline(pts,Color(c,(1-a/3.2)*0.8),1.5,true)
 			if state=="menu":
-				text_at("P U L S E",s.y*0.27,64)
-				text_at("R E S O N A N C E",s.y*0.31,22,c)
-				panel(Rect2(s.x*0.1,s.y*0.43,s.x*0.8,s.y*0.10),trn("WORLDS","العوالم"),"worlds",c,"01  /  EXPLORE")
-				panel(Rect2(s.x*0.1,s.y*0.56,s.x*0.8,s.y*0.10),trn("ENDLESS","اللعب اللانهائي"),"endless",c,"02  /  INFINITY")
+				text_at("نبض الرنين",s.y*0.15,72)
+				text_at("PULSE : RESONANCE",s.y*0.19,30,c)
+				draw_core(Vector2(s.x/2,s.y*0.36),s.x*0.23)
+				draw_stage_strip(s,c)
+				panel(Rect2(s.x*0.08,s.y*0.65,s.x*0.84,s.y*0.09),"ابدأ المرحلة "+str(selected_stage),"stage_start",c)
+				panel(Rect2(s.x*0.08,s.y*0.77,s.x*0.84,s.y*0.09),"اللعب اللانهائي","endless",c)
+				panel(Rect2(s.x*0.25,s.y*0.88,s.x*0.5,s.y*0.055),"التجهيزات","setup",c)
 				text_at("URUK PIXEL   •   1.0",s.y*0.94,17,Color("#587589"))
 		"worlds":
 			header(trn("WORLDS","العوالم"))
@@ -525,71 +533,71 @@ func _draw():
 			header(trn("PAUSED","توقف مؤقت"))
 			row_button(0,trn("RESUME","متابعة"),"resume")
 			row_button(1,trn("RESTART","إعادة"),"retry")
-			row_button(2,trn("SETUP","التجهيز"),"setup")
-			row_button(3,trn("HOME","الرئيسية"),"home")
+			row_button(2,trn("التجهيزات","التجهيز"),"setup")
+			row_button(3,trn("الرئيسية","الرئيسية"),"home")
 		"result":
-			text_at("COMPLETE" if won else "ROUND OVER",s.y*0.22,44,c)
+			text_at("اكتملت المرحلة" if won else "انتهت الجولة",s.y*0.22,44,c)
 			text_at(str(r.score),s.y*0.33,78)
 			text_at("★".repeat(result_stars)+"☆".repeat(3-result_stars),s.y*0.39,42,Color("#f1d38e"))
 			text_at("HITS "+str(r.hits)+"   PERFECT "+str(r.perfect),s.y*0.45,25)
 			text_at("GEMS +"+str(reward),s.y*0.49,30,c)
-			row_button(4,"NEXT","next","",won and ((mode=="campaign" and level<20 and not practice) or (mode=="journey" and journey_depth<6)))
-			row_button(5,"RETRY","retry")
-			row_button(6,"HOME","home")
+			row_button(4,"التالي","next","",won and ((mode=="campaign" and (world*20+level)<100 and not practice) or (mode=="journey" and journey_depth<6)))
+			row_button(5,"إعادة المحاولة","retry")
+			row_button(6,"الرئيسية","home")
 		"setup":
-			header("SETUP")
-			row_button(0,"DIFFICULTY","difficulty",["Easy","Normal","Hard","Expert","Nightmare"][int(data.difficulty)])
-			row_button(1,"ORBS","shop","GEMS "+str(data.gems))
-			row_button(2,"UPGRADES","lab")
-			row_button(3,"MISSIONS","missions")
-			row_button(4,"POWERS","powers")
-			row_button(5,"EXTRA MODES","modes")
-			row_button(6,"STATISTICS","stats")
-			row_button(7,"SETTINGS","settings")
+			header("التجهيزات")
+			row_button(0,"الصعوبة","difficulty",["سهل","عادي","صعب","خبير","كابوس"][int(data.difficulty)])
+			row_button(1,"كرات الطاقة","shop","GEMS "+str(data.gems))
+			row_button(2,"التطويرات","lab")
+			row_button(3,"المهمات","missions")
+			row_button(4,"القدرات","powers")
+			row_button(5,"أنماط اللعب","modes")
+			row_button(6,"الإحصائيات","stats")
+			row_button(7,"الإعدادات","settings")
 		"difficulty":
-			header("DIFFICULTY")
+			header("الصعوبة")
 			for i in range(5):
-				row_button(i,["Easy","Normal","Hard","Expert","Nightmare"][i],"diff:"+str(i),"SELECTED" if data.difficulty==i else "")
+				row_button(i,["سهل","عادي","صعب","خبير","كابوس"][i],"diff:"+str(i),"مختار" if data.difficulty==i else "")
 		"shop":
 			header("ORBS  ◇ "+str(data.gems))
 			for j in range(6):
 				var i=shop_page*6+j
 				if i>=BALLS.size():
 					break
-				row_button(j,BALLS[i],"orb:"+str(i),"EQUIPPED" if data.orb==i else "OWNED" if i in data.owned else str(COSTS[i])+" GEMS",i in data.owned or data.gems>=COSTS[i],Color.from_hsv(fposmod(i*0.137,1),0.45,1))
-			row_button(6,"MORE","shop_next")
+				row_button(j,BALLS[i],"orb:"+str(i),"مجهزة" if data.orb==i else "مملوكة" if i in data.owned else str(COSTS[i])+" GEMS",i in data.owned or data.gems>=COSTS[i],Color.from_hsv(fposmod(i*0.137,1),0.45,1))
+			row_button(6,"المزيد","shop_next")
 		"lab":
-			header("UPGRADES")
+			header("التطويرات")
 			for i in range(3):
 				row_button(i,["TARGET +3%","ENERGY +15","REWARDS +5%"][i],"up:"+str(i),str(data.up[i])+"/5  ◇ "+str(40*(int(data.up[i])+1)),data.up[i]<5 and data.gems>=40*(int(data.up[i])+1))
 			row_button(4,"ORB UPGRADE","orb_up",str(data.orb_levels[int(data.orb)])+"/5",data.orb_levels[int(data.orb)]<5 and data.gems>=30*int(data.orb_levels[int(data.orb)]))
 		"powers":
-			header("POWERS")
+			header("القدرات")
 			for i in range(4):
-				row_button(i,POWER_NAMES[i],"select_power:"+str(i),"EQUIPPED" if i in data.powers else "SELECT")
+				row_button(i,POWER_NAMES[i],"select_power:"+str(i),"مجهزة" if i in data.powers else "اختيار")
 		"missions":
-			header("DAILY MISSIONS")
+			header("المهمات اليومية")
 			var vals=[data.daily_hits,data.daily_combo,data.daily_worlds.size(),data.daily_boss]
 			var goals=[30,15,3,1]
 			for i in range(4):
 				row_button(i,["30 HITS","15 COMBO","3 WORLDS","BOSS WITHOUT POWERS"][i],"claim:"+str(i),str(vals[i])+"/"+str(goals[i]),vals[i]>=goals[i] and not i in data.claimed)
 		"stats":
-			header("STATISTICS")
+			header("الإحصائيات")
 			var keys=["hits","perfect","combo","runs","bosses","journeys","best","xp"]
 			for i in range(keys.size()):
 				text_at(keys[i].to_upper()+"   "+str(data[keys[i]]),s.y*(0.22+i*0.085),30,c)
 		"settings":
-			header("SETTINGS")
+			header("الإعدادات")
 			for i in range(4):
 				var k=["sound","fx","vibration","arabic"][i]
-				row_button(i,k.to_upper(),"toggle:"+k,"ON" if data[k] else "OFF")
+				row_button(i,k.to_upper(),"toggle:"+k,"تشغيل" if data[k] else "إيقاف")
 		"modes":
-			header("EXTRA MODES")
+			header("أنماط اللعب")
 			var modes=["survival","nightmare","daily","weekly","zen","journey","training"]
 			for i in range(modes.size()):
 				row_button(i,modes[i].to_upper(),"mode:"+modes[i])
 		"training":
-			header("TRAINING")
+			header("التدريب")
 			for i in range(11):
 				panel(Rect2(s.x*(0.07+(i%2)*0.46),s.y*(0.18+int(i/2)*0.115),s.x*0.40,s.y*0.09),Rules.NAMES[i],"train:"+str(i),c)
 		"journey":
@@ -621,7 +629,7 @@ func action(a):
 			elif state=="pause":
 				go("game")
 			elif state=="setup":
-				go("pause")
+				go("menu")
 			else:
 				go("setup")
 		"worlds","setup","difficulty","lab","missions","powers","stats","settings","modes":
@@ -631,6 +639,12 @@ func action(a):
 			go("shop")
 		"shop_next":
 			shop_page=(shop_page+1)%4
+		"stage_page":
+			stage_page=clampi(stage_page+i,0,19)
+		"stage_pick":
+			selected_stage=i
+		"stage_start":
+			start_game("campaign",int((selected_stage-1)/20),(selected_stage-1)%20+1)
 		"world":
 			world=i
 			go("map")
@@ -645,14 +659,15 @@ func action(a):
 		"pause":
 			go("pause")
 		"resume":
-			go("game")
+			go("game") if r!=null else go("menu")
 		"retry":
 			start_game(mode,world,level,practice)
 		"next":
 			if mode=="journey":
 				go("journey")
 			else:
-				start_game("campaign",world,level+1)
+				var n=world*20+level
+				start_game("campaign",int(n/20),n%20+1)
 		"diff":
 			data.difficulty=i
 			save()
@@ -757,3 +772,29 @@ func _input(event):
 		if pos.y>s.y*0.24 and pos.y<s.y*0.81:
 			held=true
 			held_time=0
+
+func draw_core(p,rad):
+	var c=Color("#bba5f0")
+	glow(p,c,rad*1.9)
+	for i in range(48,0,-1):
+		var t=float(i)/48
+		draw_circle(p,rad*t,Color("#181523").lerp(Color("#9b87c8"),pow(1-t,2)),true,-1,true)
+	draw_arc(p,rad,0,TAU,120,Color("#e1d5ff"),2,true)
+	for j in range(3):
+		var pts=PackedVector2Array()
+		for i in range(121):
+			var a=i*TAU/120
+			pts.append(p+Vector2(cos(a)*rad*(1.25+j*0.13),sin(a)*rad*0.32).rotated(clock*0.12+j*PI/3))
+		draw_polyline(pts,Color(c,0.65),2,true)
+	for j in range(4):
+		var a=clock*0.6+j*TAU/4
+		draw_circle(p+Vector2(cos(a)*rad*1.4,sin(a)*rad*0.45).rotated(-0.5),5,Color.WHITE,true,-1,true)
+
+func draw_stage_strip(s,c):
+	text_at("رحلة الرنين   "+str(selected_stage)+" / 100",s.y*0.53,38,c)
+	for j in range(5):
+		var n=stage_page*5+j+1
+		var k=str(int((n-1)/20))+":"+str((n-1)%20+1)
+		panel(Rect2(s.x*(0.12+j*0.153),s.y*0.55,s.x*0.14,s.y*0.075),str(n),"stage_pick:"+str(n),Color.WHITE if n==selected_stage else c,"زعيم" if n%10==0 else "★".repeat(int(data.stars.get(k,0))))
+	panel(Rect2(s.x*0.015,s.y*0.55,s.x*0.09,s.y*0.075),"<","stage_page:-1",c)
+	panel(Rect2(s.x*0.89,s.y*0.55,s.x*0.09,s.y*0.075),">","stage_page:1",c)
