@@ -128,6 +128,12 @@ func configure(w,l,d,mode,seed_value):
 	if mode=="survival":
 		lives=5
 	goal=12+int(l/4)*4 if mode=="campaign" else 25 if mode=="daily" or mode=="secret" else 40 if mode=="weekly" else 12 if mode=="training" or mode=="journey" else 999999
+	if mode=="secret":
+		difficulty=mini(4,2+int(w/2))
+		speed=.19+w*.035
+		width=.085-w*.009
+		lives=3 if w<3 else 2 if w==3 else 1
+		goal=20+w*5
 	if mode=="campaign" and l in [10,20]:
 		boss_id=int((w*20+l)/10)-1
 		max_hp=80+boss_id*11
