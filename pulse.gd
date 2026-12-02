@@ -135,6 +135,11 @@ var perfect_chain=0
 var full_resonance=false
 var new_record=false
 var victory_note=0
+var preview_bolts=[]
+var preview_impact=0.0
+
+func preview_stage():
+	return mode=="campaign" and world==0 and level<=5
 
 func performance_label():
 	var ratio=float(r.perfect)/maxf(1,r.hits+r.misses)
@@ -275,7 +280,9 @@ func start_game(m,w=0,l=1,p=false):
 	flash=0
 	message=""
 	r.set_rule(rule_for(0))
-	countdown=3.0
+	preview_bolts.clear()
+	preview_impact=0.0
+	countdown=0.8 if preview_stage() else 3.0
 	countdown_last=0
 	perfect_chain=0
 	full_resonance=false
@@ -290,6 +297,7 @@ func rule_for(h):
 	if mode=="campaign":
 		if r.max_hp>0:
 			return Catalog.BOSSES[int(n/10)][2+r.phase]
+		if n<5:return 0 if n<3 else 1
 		if n<3:return 0 if n<2 else 1
 		var group=Catalog.CHAPTERS[int(n/10)]
 		return group[n%group.size()]
@@ -337,14 +345,21 @@ func play_tap():
 		return
 	var old_phase=r.phase
 	var hit_t=r.active_t()
+	var gold=r.preview_gold
 	var result=r.tap()
+	if preview_stage() and result in ["GOOD","PERFECT"]:
+		preview_bolts.append({"p":point(hit_t,ring_visual),"age":0.0,"gold":gold,"perfect":result=="PERFECT"})
+		if gold:sound(2.1,"bell")
 	feedback(result,hit_t)
 	if state!="game" or not result in ["GOOD","PERFECT"]:
 		return
 	if (r.max_hp>0 and r.hp==0) or (r.max_hp==0 and r.hits>=r.goal):
 		finish(true)
 		return
-	if r.hits%10==0 and mode!="training":
+	if preview_stage() and level>=3 and r.hits in [3,6,9]:
+		next_shape=(shape+1)%8
+		transition=.85
+	elif r.hits%10==0 and mode!="training":
 		next_shape=(shape+1)%8
 		transition=0.85
 		r.score+=50
@@ -438,6 +453,11 @@ func _process(delta):
 		offset=clampf(offset+rail_velocity*dt,0,95)
 		rail_velocity=move_toward(rail_velocity,0,dt*50)
 	if state=="game":
+		preview_impact=maxf(0,preview_impact-dt*2.5)
+		for bolt in preview_bolts:
+			bolt.age+=dt
+			if bolt.age>=.18 and bolt.age-dt<.18:preview_impact=1.0
+		preview_bolts=preview_bolts.filter(func(b):return b.age<.45)
 		last_trail+=dt
 		if last_trail>0.025:
 			last_trail=0
