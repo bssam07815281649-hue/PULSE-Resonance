@@ -127,6 +127,8 @@ func reset_daily():
 		data.week_hits=0
 		data.week_claim=false
 
+var unlocked_stage=0
+var unlock_time=-10.0
 var countdown=0.0
 var countdown_last=0
 var perfect_chain=0
@@ -373,8 +375,12 @@ func finish(win):
 			reward+=70
 		if win and mode=="secret" and not world in data.secrets:
 			data.secrets.append(world)
-			reward+=20
+			reward+=40+world*15
 		if win and mode=="campaign":
+			var next_stage=world*20+level+1
+			if next_stage<=100 and not stage_unlocked(next_stage):
+				unlocked_stage=next_stage
+				unlock_time=clock
 			data.unlock[world]=mini(20,maxi(int(data.unlock[world]),level+1))
 			var key=str(world)+":"+str(level)
 			data.stars[key]=maxi(int(data.stars.get(key,0)),result_stars)
@@ -598,10 +604,14 @@ func action(a):
 	queue_redraw()
 	match k:
 		"home","skip":
+			if state=="result" and won and mode=="campaign" and unlocked_stage==world*20+level+1:
+				selected_stage=unlocked_stage
+				offset=clampf(float(selected_stage-3),0,95)
+				unlock_time=clock
 			history.clear()
 			go("menu")
 		"back":back()
-		"setup","difficulty","lab","missions","powers","stats","settings","modes","special","achievements","leaderboard","confirm_reset":
+		"setup","difficulty","lab","missions","powers","stats","settings","modes","special","achievements","leaderboard","confirm_reset","stage_stats","milestones":
 			open_page(k)
 		"shop":
 			gallery=int(data.orb)
@@ -610,6 +620,8 @@ func action(a):
 		"buy":action("orb:"+str(gallery))
 		"stage_pick":
 			if stage_unlocked(i):selected_stage=i
+		"accuracy_page":
+			accuracy_page=clampi(accuracy_page+i,0,9)
 		"stage_start":start_game("campaign",int((selected_stage-1)/20),(selected_stage-1)%20+1)
 		"trainboss":
 			var n=(i+1)*10-1
@@ -826,7 +838,11 @@ func draw_stage_strip(s,c):
 		text_at(difficulty_name(Rules.stage_difficulty(n)),s.y*.676-h/2-15,24,c,x,pitch*.84)
 		var unlocked=stage_unlocked(n)
 		var sub=(("♛ " if n%10==0 else "")+"★".repeat(clampi(stars,0,3))) if unlocked else trn("Locked","مقفلة")
-		panel(Rect2(x-pitch*.43,s.y*.676-h/2,pitch*.86,h),str(n),"stage_pick:"+str(n),c,sub,unlocked)
+		var rect=Rect2(x-pitch*.43,s.y*.676-h/2,pitch*.86,h)
+		if n==unlocked_stage and clock-unlock_time<1.8:
+			var pulse=sin(clampf((clock-unlock_time)/1.8,0,1)*PI)
+			glow(rect.get_center(),c,rect.size.x*(.7+pulse*.5))
+		panel(rect,str(n),"stage_pick:"+str(n),c,sub,unlocked)
 
 func stage_difficulty(n):
 	return Rules.stage_difficulty(n)
@@ -837,3 +853,13 @@ func stage_unlocked(n):
 	var prev=n-2
 	var own=n-1
 	return int(data.stars.get(str(int(prev/20))+":"+str(prev%20+1),0))>0 or int(data.stars.get(str(int(own/20))+":"+str(own%20+1),0))>0
+
+var accuracy_page=0
+func stage_accuracy(n):
+	var key=str(int((n-1)/20))+":"+str((n-1)%20+1)
+	return float(data.get("stage_accuracy",{}).get(key,-1))
+
+func milestone_earned(n):
+	for j in range(1,n+1):
+		if int(data.stars.get(str(int((j-1)/20))+":"+str((j-1)%20+1),0))==0:return false
+	return true
