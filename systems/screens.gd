@@ -30,6 +30,8 @@ static func render(game):
 		"powers":show_powers(game)
 		"missions":show_missions(game)
 		"stats":show_stats(game)
+		"stage_stats":show_stage_stats(game)
+		"milestones":show_milestones(game)
 		"leaderboard":show_leaderboard(game)
 		"achievements":show_achievements(game)
 		"settings":show_settings(game)
@@ -112,6 +114,11 @@ static func show_result(game):
 	game.text_at(game.trn("Best chain  ","أفضل سلسلة  ")+str(game.r.best_combo),s.y*.46,28)
 	game.text_at(game.trn("Crystals  +","البلورات  +")+str(game.reward),s.y*.52,32,c)
 	if game.new_record:game.text_at(game.trn("New record!","رقم قياسي جديد!"),s.y*.548,24,c)
+	if game.won and game.mode=="campaign" and not game.practice:
+		var n=game.world*20+game.level
+		var notice=game.trn("Next stage unlocked","تم فتح المرحلة التالية") if game.unlocked_stage==n+1 else ""
+		if n%10==0 and game.milestone_earned(n):notice=game.trn("Milestone badge","شارة إنجاز")+ " "+str(n)+" ★"
+		if notice!="" and game.result_age>.65:game.text_at(notice,s.y*.578,24,c)
 	game.row_button(4,game.trn("Continue","التالي"),"next","",game.result_age>=1.1 and game.won and ((game.mode=="campaign" and game.selected_stage<100 and not game.practice) or (game.mode=="journey" and game.journey_depth<6)))
 	game.row_button(5,game.trn("Retry","إعادة المحاولة"),"retry")
 	game.row_button(6,game.trn("Home","الرئيسية"),"home")
@@ -132,7 +139,8 @@ static func show_special(game):
 	game.text_at(game.trn("Secret stages","المراحل السرية"),s.y*.74,34)
 	for i in range(5):
 		game.panel(Rect2(s.x*(.055+i*.18),s.y*.79,s.x*.16,s.y*.08),str(i+1),"hidden:"+str(i),c,"★" if i in game.data.secrets else "◇",game.secret_available(i))
-	game.text_at(game.trn("Earn three stars on stages 5, 25, 45, 65 or 85","اجمع ثلاث نجوم في المراحل ٥ أو ٢٥ أو ٤٥ أو ٦٥ أو ٨٥"),s.y*.94,23,c)
+	game.text_at(game.trn("Earn three stars on stages 5, 25, 45, 65 or 85","اجمع ثلاث نجوم في المراحل ٥ أو ٢٥ أو ٤٥ أو ٦٥ أو ٨٥"),s.y*.91,23,c)
+	game.text_at(game.trn("Five rare trials · increasing rewards","خمسة تحديات نادرة · مكافآت متصاعدة"),s.y*.95,22,c)
 
 static func show_shop(game):
 	var s=game.size_screen()
@@ -178,6 +186,8 @@ static func show_stats(game):
 	for i in keys.size():game.text_at(game.label(names[i])+"    "+str(game.data[keys[i]]),s.y*(.18+i*.075),31)
 	game.panel(Rect2(s.x*.06,s.y*.81,s.x*.42,s.y*.081),game.trn("Achievements","الإنجازات"),"achievements")
 	game.panel(Rect2(s.x*.52,s.y*.81,s.x*.42,s.y*.081),game.trn("High scores","أفضل النتائج"),"leaderboard")
+	game.panel(Rect2(s.x*.06,s.y*.905,s.x*.42,s.y*.065),game.trn("Stage accuracy","دقة المراحل"),"stage_stats")
+	game.panel(Rect2(s.x*.52,s.y*.905,s.x*.42,s.y*.065),game.trn("Badges","الشارات"),"milestones")
 
 static func show_leaderboard(game):
 	var s=game.size_screen()
@@ -241,3 +251,27 @@ static func show_endless_difficulty(game):
 	for j in range(4):
 		var i=[0,1,2,4][j]
 		game.row_button(j+1,game.difficulty_name(i),"endless_diff:"+str(i))
+
+static func show_stage_stats(game):
+	var s=game.size_screen()
+	var c=game.art.palette[2]
+	game.header(game.trn("Stage accuracy","دقة المراحل"))
+	for i in range(10):
+		var n=game.accuracy_page*10+i+1
+		var a=game.stage_accuracy(n)
+		var value="—" if a<0 else str(int(round(a*100)))+"%"
+		game.text_at(game.trn("Stage ","المرحلة ")+str(n)+"     "+value,s.y*(.17+i*.061),29,c)
+	game.panel(Rect2(s.x*.07,s.y*.82,s.x*.23,s.y*.075),"‹","accuracy_page:-1",c,"",game.accuracy_page>0)
+	game.text_at(str(game.accuracy_page+1)+" / 10",s.y*.86,28,c)
+	game.panel(Rect2(s.x*.70,s.y*.82,s.x*.23,s.y*.075),"›","accuracy_page:1",c,"",game.accuracy_page<9)
+
+static func show_milestones(game):
+	var s=game.size_screen()
+	var c=game.art.palette[2]
+	game.header(game.trn("Journey badges","شارات الرحلة"))
+	for i in range(10):
+		var n=(i+1)*10
+		var earned=game.milestone_earned(n)
+		var x=s.x*(.065+(i%2)*.45)
+		var y=s.y*(.16+int(i/2)*.14)
+		game.panel(Rect2(x,y,s.x*.42,s.y*.115),("★ " if earned else "◇ ")+str(n),"",c,game.trn("Earned","مكتسبة") if earned else game.trn("Locked","مقفلة"),earned)
