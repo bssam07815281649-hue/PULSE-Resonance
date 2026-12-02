@@ -49,6 +49,11 @@ var bonus = 0
 var portal_used = false
 var preview_gold=false
 var preview_gold_hits=0
+var pursuit=0.0
+var pulse_clock=0.0
+var attack_limit=0.0
+var warning_arc=0.0
+var warning_live=false
 
 func orbit_wrap(v):
 	return fposmod(v, 1.0)
@@ -73,7 +78,7 @@ func new_target():
 	for i in range(120):
 		var advance=rng.randf_range(0.24,0.67) if i<20 else (i-20)/100.0
 		if campaign_stage in [1,2,3,4,5] and i<20:
-			advance=rng.randf_range(.15,.27)
+			advance=rng.randf_range(.16,.38)
 		if advance<.14:continue
 		var q = orbit_wrap(active_t()+direction*advance)
 		if rule == 6 and distance(q,gap)<0.13:
@@ -88,6 +93,10 @@ func new_target():
 			target=q
 			break
 	age=0.0
+	if campaign_stage in [1,2,3,4,5]:
+		attack_limit=clampf(ahead(active_t(),target)/maxf(speed,.1)+.65,1.0,2.7)
+		warning_arc=orbit_wrap(target+direction*.15)
+		warning_live=campaign_stage>=3
 	preview_gold=campaign_stage in [2,3,4,5] and hits%4==2
 	portal_used=false
 
@@ -134,10 +143,10 @@ func configure(w,l,d,mode,seed_value):
 		lives=5
 	goal=12+int(l/4)*4 if mode=="campaign" else 25 if mode=="daily" or mode=="secret" else 40 if mode=="weekly" else 12 if mode=="training" or mode=="journey" else 999999
 	if campaign_stage in [1,2,3,4,5]:
-		goal=[8,9,10,12,12][campaign_stage-1]
-		speed=[.19,.21,.23,.25,.27][campaign_stage-1]
-		width=[.15,.135,.12,.11,.10][campaign_stage-1]
-		lives=4 if campaign_stage<4 else 3
+		goal=[12,15,18,20,24][campaign_stage-1]
+		speed=[.29,.34,.38,.42,.46][campaign_stage-1]
+		width=[.095,.082,.075,.066,.058][campaign_stage-1]
+		lives=3 if campaign_stage<4 else 2
 	if mode=="secret":
 		difficulty=mini(4,2+int(w/2))
 		speed=.19+w*.035
@@ -195,11 +204,20 @@ func step(dt,holding):
 			3:factor*=1+depth*smoothstep(-.5,.8,sin(beat))
 			4:factor*=1+depth*(sin(beat)+.45*sin(beat*2))
 	age+=dt
+	if campaign_stage in [1,2,3,4,5]:
+		pulse_clock+=dt
+		factor*=1.0+(.10+campaign_stage*.035)*sin(pulse_clock*(3.0+campaign_stage*.45))
+		if age>attack_limit and guard<=0:
+			return fail("time")
 	var old=t
 	var travel=speed*dt*factor
 	t=orbit_wrap(t+direction*travel)
 	if rule==3:
 		target=orbit_wrap(target+dt*0.035)
+	if campaign_stage in [3,4,5]:
+		target=orbit_wrap(target+dt*.055*sin(pulse_clock*5.0))
+		if warning_live and ahead(old,warning_arc)<=travel and guard<=0:
+			return fail("time")
 	if rule==2:
 		for o in obstacles:
 			if o.y==ring and ahead(old,o.x)<=travel+0.008 and guard<=0:
@@ -252,7 +270,7 @@ func tap():
 		phase=0 if hp>max_hp*0.65 else 1 if hp>max_hp*0.3 else 2
 	if rule==4:
 		active=1-active
-	if rule==1:
+	if rule==1 or (campaign_stage in [2,3,4,5] and hits%3==0):
 		direction=-direction
 	if hits%5==0:
 		bonus+=2
