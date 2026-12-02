@@ -15,9 +15,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
       - name: Install Android tools
         run: |
           yes | sdkmanager --licenses >/dev/null || true
+          command -v sdkmanager
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Install Godot and export templates
         run: |
