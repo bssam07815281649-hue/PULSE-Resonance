@@ -10,6 +10,8 @@ static func render(game):
 	game.art.core.visible=false
 	game.art.near_ring.visible=false
 	game.buttons.clear()
+	game.art.background.material.set_shader_parameter("reveal",2.0 if game.state!="intro" else -0.1 if game.impact<0 else (game.clock-game.impact)*1.7)
+	game.art.background.material.set_shader_parameter("reveal_origin",game.reveal_origin/s)
 	match game.state:
 		"intro":show_intro(game)
 		"menu":show_menu(game)
@@ -28,25 +30,24 @@ static func render(game):
 		"settings":show_settings(game)
 		"confirm_reset":show_confirm_reset(game)
 		"difficulty":show_difficulty(game)
+		"endless_difficulty":show_endless_difficulty(game)
 		"modes":show_modes(game)
 		"training":show_training(game)
 		"journey":show_journey(game)
 
 static func show_intro(game):
 	var s=game.size_screen()
-	var fade=0.0 if game.impact<0 else clampf((game.clock-game.impact)/.65,0,1)
-	game.draw_rect(Rect2(-game.position,game.get_viewport_rect().size),Color(0,0,0,1-fade))
-	var ground=Vector2(s.x/2,s.y*.70)
-	if game.impact<0:
-		var y=game.bounce() if game.fall<0 else lerpf(game.fall_y,ground.y,pow(clampf((game.clock-game.fall)/.52,0,1),2))
-		game.glow(Vector2(ground.x,y),Color.WHITE,40)
-		game.draw_circle(Vector2(ground.x,y),13,Color.WHITE,true,-1,true)
-		game.text_at(game.trn("Touch to resonate","المس لإطلاق النبض"),s.y*.83,29,Color.WHITE)
-		if game.data.intro_seen:game.panel(Rect2(s.x*.66,s.y*.05,s.x*.27,60),game.trn("Skip","تجاوز"),"skip")
-	else:
-		for i in range(5):
-			var age=game.clock-game.impact-i*.075
-			if age>=0:game.ellipse(ground,Vector2(20+age*s.x*.9,6+age*s.x*.20),0,Color(1,1,1,1-fade*.8))
+	var p=Vector2(s.x/2,s.y*.383)
+	var rad=minf(s.x*.177,s.y*.109)
+	game.draw_core(p,rad)
+	var tilt=-.31+.055*sin(game.clock*.36)
+	var a=game.clock*.56
+	var satellite=p+Vector2(cos(a)*rad*1.66,sin(a)*rad*.47).rotated(tilt)
+	game.draw_circle(satellite,13,game.art.orb_color(int(game.data.orb)),true,-1,true)
+	game.draw_circle(satellite+Vector2(-3,-4),4,Color.WHITE,true,-1,true)
+	if game.impact>=0:
+		var age=game.clock-game.impact
+		game.draw_arc(game.reveal_origin,age*s.length()*1.25,0,TAU,100,Color(1,1,1,maxf(0,1-age)),3,true)
 
 static func show_menu(game):
 	var s=game.size_screen()
@@ -203,3 +204,9 @@ static func show_journey(game):
 		game.row_button(2,game.trn("Encounter","مواجهة"),"route:fight")
 		game.row_button(3,game.trn("Elite encounter","مواجهة النخبة"),"route:elite")
 		game.row_button(4,game.trn("Rest","استراحة") if game.journey_life<5 else game.trn("Treasure","كنز"),"route:rest" if game.journey_life<5 else "route:treasure")
+
+static func show_endless_difficulty(game):
+	game.header(game.trn("Endless difficulty","صعوبة اللعب اللانهائي"))
+	for j in range(4):
+		var i=[0,1,2,4][j]
+		game.row_button(j+1,game.difficulty_name(i),"endless_diff:"+str(i))
