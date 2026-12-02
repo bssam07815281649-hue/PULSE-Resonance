@@ -3,6 +3,8 @@ config_version=5
 
 [application]
 config/name="PULSE Resonance"
+run/main_scene="res://main.tscn"
+config/version="1.0.0-beta"
 config/features=PackedStringArray("4.0", "GL Compatibility")
 
 [display]
