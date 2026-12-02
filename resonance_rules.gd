@@ -43,17 +43,17 @@ var event_left = 0.0
 var bonus = 0
 var portal_used = false
 
-func wrap(v):
+func orbit_wrap(v):
 	return fposmod(v, 1.0)
 
 func distance(a,b):
 	return absf(wrapf(a-b,-0.5,0.5))
 
 func ahead(a,b):
-	return wrap((b-a)*direction)
+	return orbit_wrap((b-a)*direction)
 
 func active_t():
-	return wrap(t + (0.5 if rule == 4 and active == 1 else 0.0))
+	return orbit_wrap(t + (0.5 if rule == 4 and active == 1 else 0.0))
 
 func dual():
 	return rule == 2 or rule == 10
@@ -64,7 +64,7 @@ func hit_width():
 func new_target():
 	target_ring = 1-ring if dual() else 0
 	for i in range(100):
-		var q = wrap(active_t()+direction*rng.randf_range(0.24,0.64))
+		var q = orbit_wrap(active_t()+direction*rng.randf_range(0.24,0.64))
 		if rule == 6 and distance(q,gap)<0.13:
 			continue
 		if rule == 10 and distance(q,portal)<0.12:
@@ -84,11 +84,11 @@ func set_rule(k):
 	ring=0
 	active=0
 	obstacles.clear()
-	gap=wrap(t+direction*0.36)
-	portal=wrap(t+direction*0.28)
+	gap=orbit_wrap(t+direction*0.36)
+	portal=orbit_wrap(t+direction*0.28)
 	if k==2:
 		for i in range(1+int(difficulty/2)):
-			obstacles.append(Vector2(wrap(t+direction*(0.34+i*0.23)),i%2))
+			obstacles.append(Vector2(orbit_wrap(t+direction*(0.34+i*0.23)),i%2))
 	new_target()
 	guard=0.4
 
@@ -145,15 +145,15 @@ func step(dt,holding):
 	age+=dt
 	var old=t
 	var travel=speed*dt*factor
-	t=wrap(t+direction*travel)
+	t=orbit_wrap(t+direction*travel)
 	if rule==3:
-		target=wrap(target+dt*0.035)
+		target=orbit_wrap(target+dt*0.035)
 	if rule==2:
 		for o in obstacles:
 			if o.y==ring and ahead(old,o.x)<=travel+0.008 and guard<=0:
 				return fail()
 	if rule==6 and ahead(old,gap)<=travel+0.012 and guard<=0:
-		t=wrap(gap+direction*0.065)
+		t=orbit_wrap(gap+direction*0.065)
 		return fail()
 	if rule==8 and age>maxf(3,1.35/speed):
 		return fail()
@@ -176,7 +176,7 @@ func tap():
 		guard=0.12
 		return "PORTAL"
 	if rule==6 and ahead(t,gap)>0.025 and ahead(t,gap)<0.14:
-		t=wrap(gap+direction*0.065)
+		t=orbit_wrap(gap+direction*0.065)
 		guard=0.12
 		return "JUMP"
 	if not valid:
