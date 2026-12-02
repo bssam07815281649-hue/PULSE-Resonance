@@ -39,7 +39,12 @@ static func render(game):
 	if game.transition==0:
 		for o in game.r.obstacles:
 			var p=game.point(o.x,0.67 if o.y==1 else 1.0)
-			game.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-10),p+Vector2(10,0),p+Vector2(0,10),p+Vector2(-10,0)]),Color("#ff7188"))
+			var crystal=PackedVector2Array([p+Vector2(0,-13),p+Vector2(10,-4),p+Vector2(8,8),p+Vector2(0,13),p+Vector2(-8,8),p+Vector2(-10,-4)])
+			game.draw_colored_polygon(crystal,Color("#a82e58"))
+			game.draw_colored_polygon(PackedVector2Array([crystal[0],crystal[1],p,crystal[5]]),Color("#ffb4c8"))
+			game.draw_colored_polygon(PackedVector2Array([p,crystal[1],crystal[2],crystal[3]]),Color("#e15a80"))
+			crystal.append(crystal[0])
+			game.draw_polyline(crystal,Color("#fff0f5"),1.6,true)
 		if game.r.rule==10:
 			var p=game.point(game.r.portal,0.67 if game.r.ring==1 else 1.0)
 			game.draw_arc(p,19,0,TAU,48,c,2,true)
