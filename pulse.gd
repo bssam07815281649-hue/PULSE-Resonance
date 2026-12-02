@@ -31,6 +31,7 @@ var clock=0.0
 var fall=-1.0
 var fall_y=0.0
 var impact=-1.0
+var reveal_origin=Vector2.ZERO
 var world=0
 var level=1
 var mode="endless"
@@ -206,7 +207,7 @@ func start_game(m,w=0,l=1,p=false):
 	trail.clear()
 	if m=="campaign":selected_stage=w*20+l
 	r=Rules.new()
-	var d=int(data.difficulty)
+	var d=Rules.stage_difficulty(w*20+l) if m=="campaign" else int(data.difficulty)
 	if m=="nightmare":
 		d=4
 	if m=="zen":
@@ -243,7 +244,7 @@ func start_game(m,w=0,l=1,p=false):
 			1:r.point_multiplier+=0.04+orb*0.004
 			2:r.width*=1.02+orb*0.002
 			3:r.speed*=0.99-orb*0.002
-	shape=int((w*20+l-1)/4)%8 if m=="campaign" else 0
+	shape=(w*20+l-1)%8 if m=="campaign" else 0
 	next_shape=shape
 	morph=0
 	transition=0
@@ -266,7 +267,7 @@ func rule_for(h):
 			return Catalog.BOSSES[int(n/10)][2+r.phase]
 		if n<3:return 0 if n<2 or h<4 else 1
 		var group=Catalog.CHAPTERS[int(n/10)]
-		return group[(n%10+int(h/4))%group.size()]
+		return group[n%group.size()]
 	if mode=="secret":return Catalog.SECRET_RULES[world][int(h/4)%2]
 	if mode in ["daily","weekly"]:return Rules.ALL[(absi(hash(data.day if mode=="daily" else data.week))%11+int(h/4))%11]
 	return Rules.ALL[int(h/4)%11]
@@ -316,7 +317,7 @@ func play_tap():
 	if r.max_hp>0 and old_phase!=r.phase:
 		r.set_rule(rule_for(r.hits))
 		sound(.75+r.phase*.16+maxi(0,r.boss_id)*.045,"boss")
-	elif r.hits%4==0 and mode!="training" and r.max_hp==0:
+	elif r.hits%4==0 and mode not in ["training","campaign"] and r.max_hp==0:
 		r.set_rule(rule_for(r.hits))
 	if r.hits%7==0 and not mode in ["training","zen","daily","weekly"]:
 		r.event_name=["Fever","Freeze","Treasure","Rush"][r.rng.randi_range(0,3)]
@@ -388,11 +389,11 @@ func _process(delta):
 			if trail.size()>3+int(data.orb)%5:trail.pop_back()
 	flash=maxf(0,flash-dt)
 	message_time=maxf(0,message_time-dt)
-	if state=="intro" and fall>=0 and impact<0 and clock-fall>=0.52:
+	if state=="intro" and fall>=0 and impact<0:
 		impact=clock
 		sound(1,"bell")
 		vibrate(18)
-	if state=="intro" and impact>=0 and clock-impact>0.65:
+	if state=="intro" and impact>=0 and clock-impact>1.15:
 		data.intro_seen=true
 		save()
 		go("menu")
@@ -529,7 +530,7 @@ func _draw():
 	preload("res://systems/screens.gd").render(self)
 
 func difficulty_name(i):
-	return label([["سهل","Easy"],["عادي","Normal"],["صعب","Hard"],["خبير","Expert"],["كابوس","Nightmare"]][i])
+	return label([["سهل","Easy"],["متوسط","Medium"],["صعب","Hard"],["خبير","Expert"],["كابوس","Nightmare"]][i])
 
 func orb_perk(i):
 	var kind=[0,1,2,3,4,5][i] if i<6 else [6,1,4,2][i%4]
@@ -585,6 +586,10 @@ func action(a):
 			history.clear()
 			go("menu")
 		"endless":
+			open_page("endless_difficulty")
+		"endless_diff":
+			data.difficulty=i
+			save()
 			start_game("endless")
 		"pause":
 			go("pause")
@@ -701,7 +706,7 @@ func _input(event):
 			drag_offset=offset
 			rail_velocity=0
 		elif press_action=="" and state=="intro" and fall<0:
-			fall_y=bounce()
+			reveal_origin=pos
 			fall=clock
 		elif press_action=="" and state=="game" and pos.y>size_screen().y*.22 and pos.y<size_screen().y*.80:
 			held=true
@@ -741,7 +746,7 @@ func draw_core(p,rad,orb=-1):
 	art.sphere(p,rad,orb,clock)
 	var a=clock*.56
 	var satellite=p+Vector2(cos(a)*rad*1.66,sin(a)*rad*.47).rotated(tilt)
-	draw_circle(satellite,5,Color.WHITE,true,-1,true)
+	if state!="intro":draw_circle(satellite,5,Color.WHITE,true,-1,true)
 	# The near half crosses the glass, the far half is occluded by the sprite.
 	art.near_ring.position=p
 	art.near_ring.radius=rad
@@ -760,5 +765,9 @@ func draw_stage_strip(s,c):
 		var h=s.y*(.081 if selected else .068)
 		var key=str(int(j/20))+":"+str(j%20+1)
 		var stars=int(data.stars.get(key,0))
+		text_at(difficulty_name(Rules.stage_difficulty(n)),s.y*.676-h/2-13,20,c,x,pitch*.84)
 		var sub=("♛ " if n%10==0 else "")+"★".repeat(clampi(stars,0,3))
 		panel(Rect2(x-pitch*.43,s.y*.676-h/2,pitch*.86,h),str(n),"stage_pick:"+str(n),c,sub)
+
+func stage_difficulty(n):
+	return Rules.stage_difficulty(n)
