@@ -1,4 +1,4 @@
-name: Android APK
+name: Android APK — Combat Edition
 on:
   workflow_dispatch:
   push:
