@@ -14,7 +14,7 @@ static func render(game):
 	game.art.core.z_index=0
 	game.art.near_ring.z_index=0
 	game.buttons.clear()
-	game.art.background.material.set_shader_parameter("reveal",2.0 if game.state!="intro" else -0.1 if game.impact<0 else (game.clock-game.impact)*1.7)
+	game.art.background.material.set_shader_parameter("reveal",2.0 if game.state!="intro" else -0.1 if game.impact<0 else (game.clock-game.impact)*1.9)
 	game.art.background.material.set_shader_parameter("reveal_origin",game.reveal_origin/s)
 	match game.state:
 		"intro":show_intro(game)
@@ -53,7 +53,7 @@ static func show_intro(game):
 		game.art.veil.position=-game.position
 		game.art.veil.size=game.get_viewport_rect().size
 		game.art.veil.material.set_shader_parameter("veil_only",true)
-		game.art.veil.material.set_shader_parameter("reveal",age*1.7)
+		game.art.veil.material.set_shader_parameter("reveal",age*1.9)
 		game.art.veil.material.set_shader_parameter("reveal_origin",(game.reveal_origin+game.position)/game.get_viewport_rect().size)
 		game.art.core.z_index=2
 		game.art.near_ring.z_index=3
@@ -61,6 +61,13 @@ static func show_intro(game):
 	var a=game.clock*.56
 	var satellite=p+Vector2(cos(a)*rad*1.66,sin(a)*rad*.47).rotated(tilt)
 	game.art.orbit_player(satellite,20,int(game.data.orb),game.clock)
+	game.art.satellite.z_index=4 if sin(a)>=0 else -1
+	if game.impact>=0 and sin(a)<0:game.art.satellite.z_index=1
+	if game.impact>=0:
+		var elapsed=game.clock-game.impact
+		for j in range(3):
+			var age_wave=elapsed-j*.16
+			if age_wave>0:game.draw_arc(game.reveal_origin,age_wave*s.y*.75,0,TAU,96,Color(1,1,1,maxf(0,1-age_wave)*.28),2.0,true)
 
 static func show_menu(game):
 	var s=game.size_screen()
@@ -71,7 +78,7 @@ static func show_menu(game):
 	game.text_at("P U L S E   :   R E S O N A N C E",s.y*.184,22,c)
 	game.draw_core(Vector2(s.x/2,s.y*.383),minf(s.x*.177,s.y*.109))
 	game.draw_stage_strip(s,c)
-	game.panel(Rect2(s.x*.085,s.y*.767,s.x*.83,s.y*.089),game.trn("Play stage ","ابدأ المرحلة ")+str(game.selected_stage),"stage_start")
+	game.panel(Rect2(s.x*.085,s.y*.767,s.x*.83,s.y*.089),game.trn("Play stage ","ابدأ المرحلة ")+str(game.selected_stage),"stage_start",c,"",game.stage_unlocked(game.selected_stage))
 	game.panel(Rect2(s.x*.085,s.y*.877,s.x*.83,s.y*.077),game.trn("Endless play","اللعب اللانهائي"),"endless")
 
 static func show_game(game):
