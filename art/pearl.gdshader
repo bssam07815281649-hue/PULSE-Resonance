@@ -25,8 +25,9 @@ void fragment(){
 	base+=0.0025*(fract(sin(dot(floor(FRAGCOORD.xy),vec2(12.9898,78.233)))*43758.5453)-0.5);
 	float mask=1.0-smoothstep(reveal-.22,reveal+.22,length((uv-reveal_origin)*vec2(1.0,1.8)));
 	float wave=exp(-pow((length((uv-reveal_origin)*vec2(1.0,1.8))-reveal)*19.0,2.0));
-	base=mix(base*.68+ink.rgb*.10,base,mask);
+	vec3 dimmed=base*.68+ink.rgb*.10;
+	base=mix(dimmed,base,mask);
 	base+=vec3(.045)*wave;
 	COLOR=vec4(base,1.);
-	if(veil_only){ COLOR=vec4(base,1.0-mask); }
+	if(veil_only){ COLOR=vec4(dimmed+vec3(.045)*wave,1.0-mask); }
 }
