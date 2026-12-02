@@ -9,6 +9,8 @@ const THEMES = [
 const ORB_HUES = [0.72,0.035,0.54,0.68,0.11,0.77,0.59,0.43,0.97,0.075,0.85,0.64,0.53,0.79,0.41,0.59,0.09,0.83,0.66,0.91]
 var background = ColorRect.new()
 var core = Polygon2D.new()
+var satellite = Polygon2D.new()
+var veil = ColorRect.new()
 var near_ring=NearRing.new()
 var styles = {}
 var palette = []
@@ -27,6 +29,17 @@ func install(parent):
 	core.visible=false
 	parent.add_child(near_ring)
 	near_ring.visible=false
+	satellite.polygon=core.polygon
+	satellite.material=core.material.duplicate()
+	satellite.z_index=4
+	parent.add_child(satellite)
+	satellite.visible=false
+	veil.material=ShaderMaterial.new()
+	veil.material.shader=preload("res://art/pearl.gdshader")
+	veil.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	veil.z_index=1
+	parent.add_child(veil)
+	veil.visible=false
 
 func theme(k):
 	if theme_id == k: return
@@ -35,6 +48,7 @@ func theme(k):
 	for hex in THEMES[k]: palette.append(Color(hex))
 	for i in range(3):
 		background.material.set_shader_parameter(["sky","dusk","ink"][i],palette[i])
+		veil.material.set_shader_parameter(["sky","dusk","ink"][i],palette[i])
 	styles.clear()
 
 func orb_color(i):
@@ -75,3 +89,11 @@ class NearRing extends Node2D:
 			var a=i*PI/60.0
 			points.append(Vector2(cos(a)*radius*1.66,sin(a)*radius*.47).rotated(tilt))
 		draw_polyline(points,Color(1,1,1,.87),2.4,true)
+
+func orbit_player(p,radius,i,clock):
+	satellite.visible=true
+	satellite.position=p
+	satellite.scale=Vector2.ONE*radius
+	satellite.material.set_shader_parameter("spin",fmod(clock*.16,TAU))
+	satellite.material.set_shader_parameter("mineral",float(i))
+	satellite.material.set_shader_parameter("tint",orb_color(i))
