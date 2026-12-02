@@ -158,7 +158,7 @@ func raw_point(t,k):
 	return p.lerp(q,u)
 
 func sample(t,k):
-	var x=fposmod(t,1.0)*360
+	var x=minf(359.999999,fposmod(t,1.0)*360)
 	var i=int(x)
 	return paths[k][i].lerp(paths[k][i+1],x-i)
 
@@ -437,7 +437,7 @@ func draw_game():
 			var p=point(o.x,0.67 if o.y==1 else 1.0)
 			draw_colored_polygon(PackedVector2Array([p+Vector2(0,-10),p+Vector2(10,0),p+Vector2(0,10),p+Vector2(-10,0)]),Color("#ff7188"))
 		if r.rule==10:
-			var p=point(r.portal,0.67 if r.target_ring==0 else 1.0)
+			var p=point(r.portal,0.67 if r.ring==1 else 1.0)
 			draw_arc(p,19,0,TAU,48,c,2,true)
 		var w=r.hit_width()
 		var scale_ring=0.67 if r.target_ring==1 else 1.0
@@ -609,7 +609,7 @@ func action(a):
 	var parts=a.split(":")
 	var k=parts[0]
 	var v=parts[1] if parts.size()>1 else ""
-	var i=int(v)
+	var i=int(v) if v.is_valid_int() else 0
 	match k:
 		"home":
 			go("menu")
