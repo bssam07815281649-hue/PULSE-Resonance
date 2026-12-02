@@ -1,0 +1,31 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-apk.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.6.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare Android export
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot" "$HOME/.android" build
+          cp -rn /root/.local/share/godot/export_templates/. "$HOME/.local/share/godot/export_templates/" || true
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          printf '[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "${ANDROID_HOME:-/opt/android-sdk}" "${JAVA_HOME}" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.6.tres"
+          sed -i '1i [gd_resource type="EditorSettings" format=3]\n' "$HOME/.config/godot/editor_settings-4.6.tres"
+      - name: Import and export
+        run: |
+          godot --headless --editor --import --path .
+          godot --headless --path . --export-debug "Android Debug APK" build/PULSE-Resonance.apk
+          test -s build/PULSE-Resonance.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULSE-Resonance-APK
+          path: build/PULSE-Resonance.apk
+          if-no-files-found: error
