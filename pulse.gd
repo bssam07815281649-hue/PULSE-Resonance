@@ -265,7 +265,7 @@ func rule_for(h):
 	if mode=="campaign":
 		if r.max_hp>0:
 			return Catalog.BOSSES[int(n/10)][2+r.phase]
-		if n<3:return 0 if n<2 or h<4 else 1
+		if n<3:return 0 if n<2 else 1
 		var group=Catalog.CHAPTERS[int(n/10)]
 		return group[n%group.size()]
 	if mode=="secret":return Catalog.SECRET_RULES[world][int(h/4)%2]
@@ -653,6 +653,8 @@ func action(a):
 		"mode":
 			if v=="training":
 				open_page("training")
+			elif v=="endless":
+				open_page("endless_difficulty")
 			elif v=="journey":
 				journey_depth=0
 				journey_life=4
@@ -765,7 +767,7 @@ func draw_stage_strip(s,c):
 		var h=s.y*(.081 if selected else .068)
 		var key=str(int(j/20))+":"+str(j%20+1)
 		var stars=int(data.stars.get(key,0))
-		text_at(difficulty_name(Rules.stage_difficulty(n)),s.y*.676-h/2-13,20,c,x,pitch*.84)
+		text_at(difficulty_name(Rules.stage_difficulty(n)),s.y*.676-h/2-15,24,c,x,pitch*.84)
 		var sub=("♛ " if n%10==0 else "")+"★".repeat(clampi(stars,0,3))
 		panel(Rect2(x-pitch*.43,s.y*.676-h/2,pitch*.86,h),str(n),"stage_pick:"+str(n),c,sub)
 
