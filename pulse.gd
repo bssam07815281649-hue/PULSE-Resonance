@@ -364,6 +364,8 @@ func _notification(what):
 		go("pause")
 
 func text_at(s,y,fs=28,c=Color.WHITE,x=-1.0):
+	if state!="intro":
+		c=Color("#24223f")
 	var font=ThemeDB.fallback_font
 	var w=font.get_string_size(str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
 	var cx=size_screen().x/2 if x<0 else x
@@ -374,18 +376,20 @@ func glow(p,c,rad):
 		for i in range(12,0,-1):
 			draw_circle(p,rad*i/12.0,Color(c,0.012),true,-1,true)
 
-func panel(rect,title,action,c=Color("#9ce6ff"),sub="",enabled=true):
-	var p=rect.position
-	var z=rect.size
-	var cut=minf(18,z.y*0.2)
-	var poly=PackedVector2Array([p+Vector2(cut,0),p+Vector2(z.x-cut,0),p+Vector2(z.x,cut),p+z-Vector2(cut,0),p+Vector2(0,z.y-cut),p+Vector2(0,cut)])
-	draw_colored_polygon(poly,Color("#1b1929") if enabled else Color("#080d14"))
-	poly.append(poly[0])
-	draw_polyline(poly,Color(c,0.55 if enabled else 0.14),1.4,true)
-	var fs=mini(42,int(z.x/maxf(4,str(title).length())*1.5))
-	text_at(title,p.y+z.y*(0.53 if sub!="" else 0.64),fs,Color(c,1 if enabled else 0.35),rect.get_center().x)
+func panel(rect,title,action,c=Color.WHITE,sub="",enabled=true):
+	var style=StyleBoxFlat.new()
+	style.bg_color=Color(1,1,1,0.85 if action=="stage_start" else 0.48 if enabled else 0.22)
+	style.set_corner_radius_all(30)
+	style.set_border_width_all(2)
+	style.border_color=Color(1,1,1,0.7)
+	style.shadow_color=Color(0.15,0.12,0.27,0.16)
+	style.shadow_size=9
+	style.shadow_offset=Vector2(0,6)
+	draw_style_box(style,rect)
+	var fs=mini(44,int(rect.size.x/maxf(3,str(title).length())*1.65))
+	text_at(title,rect.position.y+rect.size.y*(0.55 if sub!="" else 0.66),fs,Color("#24223f"),rect.get_center().x)
 	if sub!="":
-		text_at(sub,p.y+z.y*0.79,25,Color("#849bb0"),rect.get_center().x)
+		text_at(sub,rect.position.y+rect.size.y*0.83,24,Color("#50466c"),rect.get_center().x)
 	if enabled:
 		buttons.append({"rect":rect,"action":action})
 
@@ -419,20 +423,20 @@ func draw_ball(t,s,active=true):
 
 func draw_game():
 	var s=size_screen()
-	var c=Color("#c5b4f4")
-	var center=Vector2(s.x/2,s.y*0.49)
+	var c=Color("#6b579f")
+	var center=Vector2(s.x/2,s.y*0.50)
 	glow(center,c,s.x*0.6)
-	text_at(str(r.score),s.y*0.105,62)
-	text_at("  ".join(["HP "+str(r.lives),"COMBO "+str(r.combo),"BEST "+str(data.best)]),s.y*0.15,23,c)
-	text_at(Rules.NAMES[r.rule],s.y*0.195,24,c)
+	text_at(str(r.score),s.y*0.15,100)
+	text_at("  ".join(["HP "+str(r.lives),"COMBO "+str(r.combo),"BEST "+str(data.best)]),s.y*0.20,32,c)
+	text_at(Rules.NAMES[r.rule],s.y*0.24,34,c)
 	panel(Rect2(24,24,84,64),"II","pause",c)
 	var progress=float(r.hits%10)/10
 	if r.max_hp>0:
 		progress=float(r.hp)/r.max_hp
-	draw_rect(Rect2(s.x*0.15,s.y*0.22,s.x*0.7,4),Color("#243343"))
+	draw_rect(Rect2(s.x*0.15,s.y*0.265,s.x*0.7,4),Color("#243343"))
 	draw_rect(Rect2(s.x*0.15,s.y*0.22,s.x*0.7*progress,4),c)
 	if r.rule==6 and transition==0:
-		line(r.gap+0.04,r.gap+0.96,Color("#e2e1ed"),3)
+		line(r.gap+0.04,r.gap+0.96,Color("#ffffff"),5)
 	else:
 		line(0,1,Color("#8297ab"),2)
 	if r.dual():
@@ -467,7 +471,7 @@ func draw_game():
 		draw_circle(q.p,2,Color(c,clampf(1-q.age/0.65,0,1)))
 	if flash>0:
 		draw_rect(Rect2(Vector2(3,3),s-Vector2(6,6)),Color(1,0.2,0.3,flash),false,3)
-	text_at(message if message_time>0 else ("اضغط مطولاً للإبطاء" if r.rule==0 else Rules.NAMES[r.rule]),s.y*0.83,26,c)
+	text_at(message if message_time>0 else ("اضغط مطولاً للإبطاء" if r.rule==0 else Rules.NAMES[r.rule]),s.y*0.81,36,c)
 	if r.event_left>0:
 		text_at(r.event_name,s.y*0.865,20,c)
 	draw_rect(Rect2(s.x*0.2,s.y*0.89,s.x*0.6,4),Color("#243343"))
@@ -475,13 +479,19 @@ func draw_game():
 	if mode!="zen":
 		for i in range(data.powers.size()):
 			var k=int(data.powers[i])
-			panel(Rect2(s.x*(0.1+i*0.42),s.y*0.92,s.x*0.38,s.y*0.055),POWER_NAMES[k],"power:"+str(k),c,"",not k in used)
+			panel(Rect2(s.x*(0.1+i*0.42),s.y*0.88,s.x*0.38,s.y*0.09),POWER_NAMES[k],"power:"+str(k),c,"",not k in used)
 
 func _draw():
 	var s=size_screen()
 	var c=COLORS[world]
 	buttons.clear()
-	draw_rect(Rect2(Vector2.ZERO,s),Color.BLACK if state=="intro" else Color("#03060b"))
+	if state=="intro":
+		draw_rect(Rect2(Vector2.ZERO,s),Color.BLACK)
+	else:
+		for j in range(96):
+			draw_rect(Rect2(0,s.y*j/96.0,s.x,s.y/96.0+1),Color("#e8e8f4").lerp(Color("#9daecf"),j/95.0))
+		for j in range(32,0,-1):
+			draw_circle(Vector2(s.x/2,s.y*0.42),s.x*0.78*j/32.0,Color(1,1,1,0.013),true,-1,true)
 	if state!="intro":
 		for i in range(42):
 			draw_circle(Vector2(fposmod(i*137.3,s.x),fposmod(i*211.7,s.y)),1,Color(c,0.08+0.06*sin(clock+i)))
@@ -506,14 +516,14 @@ func _draw():
 							pts.append(ground+Vector2(cos(t)*rad,sin(t)*rad*0.28))
 						draw_polyline(pts,Color(c,(1-a/3.2)*0.8),1.5,true)
 			if state=="menu":
-				text_at("نبض الرنين",s.y*0.15,72)
-				text_at("PULSE : RESONANCE",s.y*0.19,30,c)
-				draw_core(Vector2(s.x/2,s.y*0.36),s.x*0.23)
+				text_at("نبض الرنين",s.y*0.12,80)
+				text_at("PULSE : RESONANCE",s.y*0.165,28,c)
+				draw_core(Vector2(s.x/2,s.y*0.38),s.x*0.205)
 				draw_stage_strip(s,c)
-				panel(Rect2(s.x*0.08,s.y*0.65,s.x*0.84,s.y*0.09),"ابدأ المرحلة "+str(selected_stage),"stage_start",c)
-				panel(Rect2(s.x*0.08,s.y*0.77,s.x*0.84,s.y*0.09),"اللعب اللانهائي","endless",c)
-				panel(Rect2(s.x*0.25,s.y*0.88,s.x*0.5,s.y*0.055),"التجهيزات","setup",c)
-				text_at("URUK PIXEL   •   1.0",s.y*0.94,17,Color("#587589"))
+				panel(Rect2(s.x*0.08,s.y*0.76,s.x*0.84,s.y*0.09),"ابدأ المرحلة "+str(selected_stage),"stage_start",c)
+				panel(Rect2(s.x*0.08,s.y*0.86,s.x*0.84,s.y*0.085),"اللعب اللانهائي","endless",c)
+				panel(Rect2(s.x*0.25,s.y*0.02,s.x*0.5,s.y*0.055),"التجهيزات","setup",c)
+				pass
 		"worlds":
 			header(trn("WORLDS","العوالم"))
 			for i in range(5):
@@ -774,27 +784,24 @@ func _input(event):
 			held_time=0
 
 func draw_core(p,rad):
-	var c=Color("#bba5f0")
-	glow(p,c,rad*1.9)
-	for i in range(48,0,-1):
-		var t=float(i)/48
-		draw_circle(p,rad*t,Color("#181523").lerp(Color("#9b87c8"),pow(1-t,2)),true,-1,true)
-	draw_arc(p,rad,0,TAU,120,Color("#e1d5ff"),2,true)
+	for i in range(64,0,-1):
+		var t=float(i)/64
+		var col=Color("#24223f").lerp(Color("#ffffff"),pow(1-t,0.7))
+		if t>0.88:
+			col=Color("#6b579f").lerp(Color("#24223f"),(1-t)/0.12)
+		draw_circle(p+Vector2(-rad*0.26,-rad*0.30)*(1-t),rad*t,col,true,-1,true)
 	for j in range(3):
 		var pts=PackedVector2Array()
 		for i in range(121):
 			var a=i*TAU/120
-			pts.append(p+Vector2(cos(a)*rad*(1.25+j*0.13),sin(a)*rad*0.32).rotated(clock*0.12+j*PI/3))
-		draw_polyline(pts,Color(c,0.65),2,true)
-	for j in range(4):
-		var a=clock*0.6+j*TAU/4
-		draw_circle(p+Vector2(cos(a)*rad*1.4,sin(a)*rad*0.45).rotated(-0.5),5,Color.WHITE,true,-1,true)
+			pts.append(p+Vector2(cos(a)*rad*(1.54+j*0.1),sin(a)*rad*(0.45+j*0.06)).rotated(clock*0.12+j*1.05))
+		draw_polyline(pts,Color(1,1,1,0.75),3,true)
 
 func draw_stage_strip(s,c):
-	text_at("رحلة الرنين   "+str(selected_stage)+" / 100",s.y*0.53,38,c)
+	text_at("رحلة الرنين   "+str(selected_stage)+" / 100",s.y*0.61,44,c)
 	for j in range(5):
 		var n=stage_page*5+j+1
 		var k=str(int((n-1)/20))+":"+str((n-1)%20+1)
-		panel(Rect2(s.x*(0.12+j*0.153),s.y*0.55,s.x*0.14,s.y*0.075),str(n),"stage_pick:"+str(n),Color.WHITE if n==selected_stage else c,"زعيم" if n%10==0 else "★".repeat(int(data.stars.get(k,0))))
-	panel(Rect2(s.x*0.015,s.y*0.55,s.x*0.09,s.y*0.075),"<","stage_page:-1",c)
-	panel(Rect2(s.x*0.89,s.y*0.55,s.x*0.09,s.y*0.075),">","stage_page:1",c)
+		panel(Rect2(s.x*(0.12+j*0.153),s.y*0.64,s.x*0.14,s.y*0.075),str(n),"stage_pick:"+str(n),Color.WHITE if n==selected_stage else c,"زعيم" if n%10==0 else "★".repeat(int(data.stars.get(k,0))))
+	panel(Rect2(s.x*0.015,s.y*0.64,s.x*0.09,s.y*0.075),"<","stage_page:-1",c)
+	panel(Rect2(s.x*0.89,s.y*0.64,s.x*0.09,s.y*0.075),">","stage_page:1",c)
