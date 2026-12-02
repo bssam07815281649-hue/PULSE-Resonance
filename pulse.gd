@@ -206,9 +206,7 @@ func start_game(m,w=0,l=1,p=false):
 	practice=p
 	history.clear()
 	trail.clear()
-	if m=="campaign":
-		if not p and not stage_unlocked(w*20+l):return
-		selected_stage=w*20+l
+	if m=="campaign" and not p:selected_stage=w*20+l
 	r=Rules.new()
 	var d=Rules.stage_difficulty(w*20+l) if m=="campaign" else int(data.difficulty)
 	if m=="nightmare":
@@ -465,7 +463,7 @@ func glow(p,c,rad):
 	for i in range(7,0,-1):draw_circle(p,rad*i/7.0,Color(c,0.013),true,-1,true)
 
 func panel(rect,title,action,c=null,sub="",enabled=true):
-	var primary=action in ["stage_start","next","resume","buy"] or action=="stage_pick:"+str(selected_stage)
+	var primary=enabled and (action in ["stage_start","next","resume","buy"] or action=="stage_pick:"+str(selected_stage))
 	var pressed=press_action==action and action!=""
 	if pressed:rect=rect.grow(-2)
 	draw_style_box(art.glass(primary,enabled,pressed),rect)
