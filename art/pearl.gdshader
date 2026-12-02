@@ -3,6 +3,8 @@ render_mode unshaded;
 uniform vec4 sky : source_color = vec4(0.91,0.91,0.96,1.0);
 uniform vec4 dusk : source_color = vec4(0.62,0.68,0.81,1.0);
 uniform vec4 ink : source_color = vec4(0.42,0.34,0.62,1.0);
+uniform float reveal = 2.0;
+uniform vec2 reveal_origin = vec2(.5,.5);
 void fragment(){
 	vec2 uv = UV;
 	vec3 base = mix(sky.rgb,dusk.rgb,smoothstep(0.04,1.14,uv.y+0.13*uv.x));
@@ -20,5 +22,7 @@ void fragment(){
 	base+=.085*exp(-halo*4.0);
 
 	base+=0.0025*(fract(sin(dot(floor(FRAGCOORD.xy),vec2(12.9898,78.233)))*43758.5453)-0.5);
+	float mask=1.0-smoothstep(reveal-.09,reveal+.09,length(uv-reveal_origin));
+	base=mix(base*.10+ink.rgb*.055,base,mask);
 	COLOR=vec4(base,1.);
 }
