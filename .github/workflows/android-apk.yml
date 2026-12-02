@@ -9,16 +9,32 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: barichello/godot-ci:4.6.1
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare Android export
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android tools
         run: |
-          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot" "$HOME/.android" build
-          cp -rn /root/.local/share/godot/export_templates/. "$HOME/.local/share/godot/export_templates/" || true
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Godot and export templates
+        run: |
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.1-stable/Godot_v4.6.1-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.6.1-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.6.1-stable/Godot_v4.6.1-stable_export_templates.tpz -o /tmp/templates.zip
+          unzip -q /tmp/templates.zip -d /tmp/godot-templates
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          mv /tmp/godot-templates/templates "$HOME/.local/share/godot/export_templates/4.6.1.stable"
+      - name: Configure Android export
+        run: |
+          mkdir -p "$HOME/.config/godot" "$HOME/.android" build
           keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
-          printf '[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "${ANDROID_HOME:-/opt/android-sdk}" "${JAVA_HOME}" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.6.tres"
-          sed -i '1i [gd_resource type="EditorSettings" format=3]\n' "$HOME/.config/godot/editor_settings-4.6.tres"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.6.tres"
+          test -x "$JAVA_HOME/bin/java"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Import and export
         run: |
           godot --headless --editor --import --path .
