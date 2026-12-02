@@ -3,6 +3,7 @@ render_mode unshaded;
 uniform vec4 sky : source_color = vec4(0.91,0.91,0.96,1.0);
 uniform vec4 dusk : source_color = vec4(0.62,0.68,0.81,1.0);
 uniform vec4 ink : source_color = vec4(0.42,0.34,0.62,1.0);
+uniform bool veil_only = false;
 uniform float reveal = 2.0;
 uniform vec2 reveal_origin = vec2(.5,.5);
 void fragment(){
@@ -25,4 +26,5 @@ void fragment(){
 	float mask=1.0-smoothstep(reveal-.09,reveal+.09,length(uv-reveal_origin));
 	base=mix(base*.10+ink.rgb*.055,base,mask);
 	COLOR=vec4(base,1.);
+	if(veil_only){ COLOR=vec4(base,1.0-mask); }
 }
