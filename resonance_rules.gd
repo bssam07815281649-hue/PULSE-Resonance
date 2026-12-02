@@ -47,6 +47,8 @@ var event_name = ""
 var event_left = 0.0
 var bonus = 0
 var portal_used = false
+var preview_gold=false
+var preview_gold_hits=0
 
 func orbit_wrap(v):
 	return fposmod(v, 1.0)
@@ -70,7 +72,9 @@ func new_target():
 	target_ring = 1-ring if dual() else 0
 	for i in range(120):
 		var advance=rng.randf_range(0.24,0.67) if i<20 else (i-20)/100.0
-		if advance<.18:continue
+		if campaign_stage in [1,2,3,4,5] and i<20:
+			advance=rng.randf_range(.15,.27)
+		if advance<.14:continue
 		var q = orbit_wrap(active_t()+direction*advance)
 		if rule == 6 and distance(q,gap)<0.13:
 			continue
@@ -84,6 +88,7 @@ func new_target():
 			target=q
 			break
 	age=0.0
+	preview_gold=campaign_stage in [2,3,4,5] and hits%4==2
 	portal_used=false
 
 func uses(k):
@@ -128,6 +133,11 @@ func configure(w,l,d,mode,seed_value):
 	if mode=="survival":
 		lives=5
 	goal=12+int(l/4)*4 if mode=="campaign" else 25 if mode=="daily" or mode=="secret" else 40 if mode=="weekly" else 12 if mode=="training" or mode=="journey" else 999999
+	if campaign_stage in [1,2,3,4,5]:
+		goal=[8,9,10,12,12][campaign_stage-1]
+		speed=[.19,.21,.23,.25,.27][campaign_stage-1]
+		width=[.15,.135,.12,.11,.10][campaign_stage-1]
+		lives=4 if campaign_stage<4 else 3
 	if mode=="secret":
 		difficulty=mini(4,2+int(w/2))
 		speed=.19+w*.035
@@ -224,6 +234,10 @@ func tap():
 	if not valid:
 		return fail()
 	hits+=1
+	if preview_gold:
+		preview_gold_hits+=1
+		bonus+=5
+		score+=75
 	combo+=1
 	best_combo=maxi(best_combo,combo)
 	var p=d<hit_width()*0.16
