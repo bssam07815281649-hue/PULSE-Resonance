@@ -101,11 +101,18 @@ static func show_result(game):
 	var dy=22*exp(-game.result_age*7)
 	game.text_at(game.trn("Stage clear","اكتملت المرحلة") if game.won else game.trn("Round complete","انتهت الجولة"),s.y*.14+dy,48)
 	game.text_at(str(game.r.score),s.y*.26+dy,90)
-	game.text_at("★".repeat(game.result_stars)+"☆".repeat(3-game.result_stars),s.y*.33+dy,54,c)
+	var shown=mini(game.result_stars,int(game.result_age/.32))
+	game.text_at("★".repeat(shown)+"☆".repeat(3-shown),s.y*.33+dy,54,c)
+	game.text_at(game.performance_label(),s.y*.19+dy,32,c)
+	if game.won and game.result_age<1.8:
+		for j in range(3):
+			var age=game.result_age-j*.22
+			if age>0:game.draw_arc(Vector2(s.x/2,s.y*.29),40+age*190,0,TAU,96,Color(c,maxf(0,1-age/1.4)*.22),2,true)
 	game.text_at(game.trn("Hits  ","الإصابات  ")+str(game.r.hits)+"     "+game.trn("Perfect  ","المثالية  ")+str(game.r.perfect),s.y*.41,32)
 	game.text_at(game.trn("Best chain  ","أفضل سلسلة  ")+str(game.r.best_combo),s.y*.46,28)
 	game.text_at(game.trn("Crystals  +","البلورات  +")+str(game.reward),s.y*.52,32,c)
-	game.row_button(4,game.trn("Continue","التالي"),"next","",game.won and ((game.mode=="campaign" and game.selected_stage<100 and not game.practice) or (game.mode=="journey" and game.journey_depth<6)))
+	if game.new_record:game.text_at(game.trn("New record!","رقم قياسي جديد!"),s.y*.548,24,c)
+	game.row_button(4,game.trn("Continue","التالي"),"next","",game.result_age>=1.1 and game.won and ((game.mode=="campaign" and game.selected_stage<100 and not game.practice) or (game.mode=="journey" and game.journey_depth<6)))
 	game.row_button(5,game.trn("Retry","إعادة المحاولة"),"retry")
 	game.row_button(6,game.trn("Home","الرئيسية"),"home")
 
