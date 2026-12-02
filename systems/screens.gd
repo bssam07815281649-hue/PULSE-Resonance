@@ -11,11 +11,12 @@ static func render(game):
 	game.art.near_ring.visible=false
 	game.art.satellite.visible=false
 	game.art.veil.visible=false
+	game.art.veil.z_index=1
 	game.art.core.z_index=0
 	game.art.near_ring.z_index=0
 	game.buttons.clear()
-	game.art.background.material.set_shader_parameter("reveal",2.0 if game.state!="intro" else -0.1 if game.impact<0 else (game.clock-game.impact)*1.9)
-	game.art.background.material.set_shader_parameter("reveal_origin",game.reveal_origin/s)
+	game.art.background.material.set_shader_parameter("reveal",-0.3 if game.state=="intro" and game.impact<0 else 4.0)
+	game.art.background.material.set_shader_parameter("reveal_origin",(game.reveal_origin+game.position)/game.get_viewport_rect().size)
 	match game.state:
 		"intro":show_intro(game)
 		"menu":show_menu(game)
@@ -63,6 +64,9 @@ static func show_intro(game):
 	game.art.orbit_player(satellite,20,int(game.data.orb),game.clock)
 	game.art.satellite.z_index=4 if sin(a)>=0 else -1
 	if game.impact>=0 and sin(a)<0:game.art.satellite.z_index=1
+	if game.impact>=0 and sin(a)<0:game.art.satellite.z_as_relative=true
+	if game.impact>=0 and sin(a)<0:game.art.satellite.z_index=1
+	if game.impact>=0 and sin(a)<0:game.art.veil.z_index=1
 	if game.impact>=0:
 		var elapsed=game.clock-game.impact
 		for j in range(3):
