@@ -127,6 +127,23 @@ func reset_daily():
 		data.week_hits=0
 		data.week_claim=false
 
+var countdown=0.0
+var countdown_last=0
+var perfect_chain=0
+var full_resonance=false
+var new_record=false
+var victory_note=0
+
+func performance_label():
+	var ratio=float(r.perfect)/maxf(1,r.hits+r.misses)
+	if not won:return trn("Keep trying!","كنت قريباً!" if r.hits>0 else "حاول مجدداً")
+	if ratio>=1:return trn("Perfect!","مثالي!")
+	if ratio>=.9:return trn("Legendary!","أداء أسطوري!")
+	if ratio>=.8:return trn("Amazing!","مذهل!")
+	if ratio>=.7:return trn("Excellent!","ممتاز!")
+	if ratio>=.5:return trn("Well done!","أحسنت!")
+	return trn("Good start!","بداية موفقة!")
+
 func sound(pitch=1.0,cue="hit"):
 	if data.sound and not audio_players.is_empty():
 		var p=audio_players[audio_index%audio_players.size()]
@@ -256,6 +273,11 @@ func start_game(m,w=0,l=1,p=false):
 	flash=0
 	message=""
 	r.set_rule(rule_for(0))
+	countdown=3.0
+	countdown_last=0
+	perfect_chain=0
+	full_resonance=false
+	new_record=false
 	go("game")
 	if r.max_hp>0:sound(.8+maxi(0,r.boss_id)*.045,"boss")
 
@@ -286,6 +308,15 @@ func feedback(s,hit_t=0.0):
 		return
 	message=s
 	message_time=0.85
+	if s=="PERFECT":
+		perfect_chain+=1
+		if perfect_chain>=10:
+			if not full_resonance:sound(2.8,"bell")
+			full_resonance=true
+			r.score+=25
+	elif s in ["GOOD","MISS"]:
+		perfect_chain=0
+		full_resonance=false
 	if s=="MISS":
 		flash=0.3
 		sound(1,"miss")
@@ -300,7 +331,7 @@ func feedback(s,hit_t=0.0):
 			vibrate(12)
 
 func play_tap():
-	if transition>0:
+	if transition>0 or countdown>0:
 		return
 	var old_phase=r.phase
 	var hit_t=r.active_t()
@@ -326,8 +357,11 @@ func play_tap():
 
 func finish(win):
 	won=win
+	victory_note=0
+	new_record=not practice and mode not in ["zen","training"] and r.score>int(data.records.get(mode,0))
 	result_stars=0 if not win else 3 if r.misses==0 else 2 if float(r.hits)/maxf(1,r.hits+r.misses)>=0.8 else 1
 	reward=int((r.hits/2.0+(8 if win else 0)+r.bonus)*(1+float(data.up[2])*0.05)*(1.25 if data.orb==5 else 1.0))
+	if win and r.misses==0:reward+=10
 	if practice or mode in ["zen","training"]:
 		reward=0
 	else:
@@ -344,6 +378,9 @@ func finish(win):
 			data.unlock[world]=mini(20,maxi(int(data.unlock[world]),level+1))
 			var key=str(world)+":"+str(level)
 			data.stars[key]=maxi(int(data.stars.get(key,0)),result_stars)
+			if not data.has("stage_accuracy"):data.stage_accuracy={}
+			data.stage_accuracy[key]=maxf(float(data.stage_accuracy.get(key,0)),float(r.perfect)/maxf(1,r.hits+r.misses))
+			if level%10==0:reward+=10
 		if win and r.max_hp>0:reward+=10+int((world*20+level)/10)*2
 		data.records[mode]=maxi(int(data.records.get(mode,0)),r.score)
 		data.week_hits+=r.hits
@@ -378,7 +415,19 @@ func _process(delta):
 	clock+=dt
 	art.theme(int(data.theme))
 	if state!="intro":music.tick(dt,state=="game",r.combo if state=="game" else 0,state=="game" and r.max_hp>0,data.music)
-	if state=="result":result_age+=dt
+	if state=="result":
+		result_age+=dt
+		if won and victory_note<result_stars and result_age>=.3+victory_note*.32:
+			sound(1.4+victory_note*.35,"bell")
+			victory_note+=1
+	if state=="game" and countdown>0:
+		countdown=maxf(0,countdown-dt)
+		var tick=int(ceil(countdown))
+		if tick!=countdown_last:
+			countdown_last=tick
+			sound(1.6 if tick==0 else 1.0,"tap")
+		queue_redraw()
+		return
 	if state=="menu" and not dragging:
 		offset=clampf(offset+rail_velocity*dt,0,95)
 		rail_velocity=move_toward(rail_velocity,0,dt*50)
@@ -506,7 +555,7 @@ func draw_ball(t,lane,active=true):
 	var p=point(t,lane)
 	if active:
 		for i in range(trail.size()-1,-1,-1):
-			draw_circle(trail[i],maxf(2,10-i*1.25),Color(art.orb_color(int(data.orb)),.36/(1+i*.3)),true,-1,true)
+			draw_circle(trail[i],maxf(2,(14 if full_resonance else 10)-i*1.25),Color(art.orb_color(int(data.orb)),(.65 if full_resonance else .36)/(1+i*.3)),true,-1,true)
 		glow(p,art.orb_color(int(data.orb)),30)
 		art.sphere(p,20,int(data.orb),clock)
 		if r.shield:draw_arc(p,24,0,TAU,40,Color.WHITE,2,true)
@@ -638,7 +687,7 @@ func action(a):
 				data.powers.append(i)
 			save()
 		"power":
-			if not i in used:
+			if countdown<=0 and not i in used:
 				used.append(i)
 				match i:
 					0:r.shield=true
@@ -715,7 +764,7 @@ func _input(event):
 		elif press_action=="" and state=="intro" and fall<0:
 			reveal_origin=pos
 			fall=clock
-		elif press_action=="" and state=="game" and pos.y>size_screen().y*.22 and pos.y<size_screen().y*.80:
+		elif press_action=="" and state=="game" and countdown<=0 and pos.y>size_screen().y*.22 and pos.y<size_screen().y*.80:
 			held=true
 			held_time=0
 		queue_redraw()
