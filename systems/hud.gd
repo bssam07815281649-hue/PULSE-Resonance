@@ -62,6 +62,12 @@ static func render(game):
 			game.draw_arc(center,84,-PI/2,-PI/2+TAU*clampf(1-game.r.age/maxf(3,1.35/game.r.speed),0,1),64,c,2,true)
 	if game.preview_stage():
 		draw_preview_core(game,center,c)
+		var remaining=clampf(1-game.r.age/maxf(.01,game.r.attack_limit),0,1)
+		var danger=Color("#ef536c") if remaining<.35 else Color("#45d6c6")
+		game.draw_arc(center,120,-PI/2,-PI/2+TAU*remaining,72,danger,5,true)
+		if game.r.warning_live:
+			game.line(game.r.warning_arc-.018,game.r.warning_arc+.018,Color("#ef536c"),9)
+			game.draw_circle(game.point(game.r.warning_arc),8,Color("#ffb2b9"),true,-1,true)
 	elif game.shape!=7:
 		game.text_at("×"+str(mini(10,1+int(game.r.combo/3))),center.y+10,64,Color(c,0.8))
 		game.text_at(game.trn("Resonance","الرنين"),center.y+52,27,c)
@@ -90,6 +96,8 @@ static func render(game):
 				"time":hint=game.trn("Time expired","انتهى الوقت")
 	if game.preview_stage() and game.r.preview_gold and game.message_time<=0:hint=game.trn("Golden target · bonus crystals","هدف ذهبي · بلورات إضافية")
 	if game.full_resonance:hint=game.trn("Full resonance","الرنين الكامل")
+	if game.preview_stage() and game.message_time<=0 and not game.r.preview_gold:
+		hint=game.trn("Strike before the timer expires!","اضرب قبل انتهاء الوقت!")
 	game.text_at(hint,s.y*.775,33)
 	if game.countdown>0:
 		game.draw_circle(center,80,Color(game.art.palette[0],.94),true,-1,true)
@@ -138,6 +146,8 @@ static func draw_gap_tip(game,t,sign_value,c):
 static func draw_preview_core(game,center,c):
 	var progress=clampf(float(game.r.hits)/game.r.goal,0,1)
 	var accent=Color("#e6a52d") if game.level==5 else c
+	if game.level==5 and progress>.65:accent=Color("#ef536c")
+	elif game.level==5 and progress>.3:accent=Color("#b68aff")
 	var pulse=game.preview_impact
 	var radius=64.0+game.level*3.0+pulse*9.0
 	game.glow(center,accent,radius*1.8)
@@ -151,6 +161,10 @@ static func draw_preview_core(game,center,c):
 		else:
 			game.draw_arc(center,radius+18,angle,angle+TAU/count*.76,16,Color(accent,.10),2,true)
 	game.draw_arc(center,radius,0,TAU,64,Color(1,1,1,.65),2,true)
+	for j in range(6):
+		var a=game.clock*(.7+progress)+TAU*j/6.0
+		var p=center+Vector2.from_angle(a)*(radius+7)
+		game.draw_line(p,p+Vector2.from_angle(a)*12,accent,3,true)
 	game.text_at(str(int(round((1-progress)*100)))+"%",center.y+9,40,accent)
 	game.text_at(game.trn("Shield","الدرع"),center.y+39,23,accent)
 	for bolt in game.preview_bolts:
