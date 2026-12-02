@@ -9,6 +9,10 @@ static func render(game):
 	game.art.background.visible=true
 	game.art.core.visible=false
 	game.art.near_ring.visible=false
+	game.art.satellite.visible=false
+	game.art.veil.visible=false
+	game.art.core.z_index=0
+	game.art.near_ring.z_index=0
 	game.buttons.clear()
 	game.art.background.material.set_shader_parameter("reveal",2.0 if game.state!="intro" else -0.1 if game.impact<0 else (game.clock-game.impact)*1.7)
 	game.art.background.material.set_shader_parameter("reveal_origin",game.reveal_origin/s)
@@ -39,15 +43,24 @@ static func show_intro(game):
 	var s=game.size_screen()
 	var p=Vector2(s.x/2,s.y*.383)
 	var rad=minf(s.x*.177,s.y*.109)
-	game.draw_core(p,rad)
+	if game.impact<0:
+		game.draw_core(p,rad)
+	else:
+		show_menu(game)
+		game.buttons.clear()
+		var age=game.clock-game.impact
+		game.art.veil.visible=true
+		game.art.veil.position=-game.position
+		game.art.veil.size=game.get_viewport_rect().size
+		game.art.veil.material.set_shader_parameter("veil_only",true)
+		game.art.veil.material.set_shader_parameter("reveal",age*1.7)
+		game.art.veil.material.set_shader_parameter("reveal_origin",(game.reveal_origin+game.position)/game.get_viewport_rect().size)
+		game.art.core.z_index=2
+		game.art.near_ring.z_index=3
 	var tilt=-.31+.055*sin(game.clock*.36)
 	var a=game.clock*.56
 	var satellite=p+Vector2(cos(a)*rad*1.66,sin(a)*rad*.47).rotated(tilt)
-	game.draw_circle(satellite,13,game.art.orb_color(int(game.data.orb)),true,-1,true)
-	game.draw_circle(satellite+Vector2(-3,-4),4,Color.WHITE,true,-1,true)
-	if game.impact>=0:
-		var age=game.clock-game.impact
-		game.draw_arc(game.reveal_origin,age*s.length()*1.25,0,TAU,100,Color(1,1,1,maxf(0,1-age)),3,true)
+	game.art.orbit_player(satellite,20,int(game.data.orb),game.clock)
 
 static func show_menu(game):
 	var s=game.size_screen()
