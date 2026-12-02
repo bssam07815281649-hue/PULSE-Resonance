@@ -6,6 +6,7 @@ static func render(game):
 	var center=Vector2(s.x/2,s.y*.485)
 	game.panel(Rect2(s.x*.05,s.y*.03,74,64),"Ⅱ","pause")
 	var stage_title=game.trn("Stage ","المرحلة ")+str(game.selected_stage) if game.mode=="campaign" else game.mode_title()
+	if game.preview_stage() and game.level==5:stage_title=game.trn("Guardian","حارس الرنين")
 	if game.r.max_hp>0 and game.mode=="campaign":stage_title=game.label(game.Catalog.BOSSES[int((game.selected_stage-1)/10)])
 	game.text_at(stage_title,s.y*.061,30)
 	game.text_at(game.difficulty_name(game.r.difficulty),s.y*.095,23,c)
@@ -49,16 +50,19 @@ static func render(game):
 			var p=game.point(game.r.portal,0.67 if game.r.ring==1 else 1.0)
 			game.draw_arc(p,19,0,TAU,48,c,2,true)
 		var w=game.r.hit_width()
+		var target_color=Color("#e6a52d") if game.r.preview_gold else c
 		var scale_ring=0.67 if game.r.target_ring==1 else 1.0
 		if game.r.rule==5:
 			game.line(game.r.target+0.35-w/2,game.r.target+0.35+w/2,Color("#d96a7f"),4)
 		if not game.r.uses(7) or game.r.age<0.9:
-			game.line(game.r.target-w/2,game.r.target+w/2,Color(c,0.16),12,scale_ring)
-			game.line(game.r.target-w/2,game.r.target+w/2,c,13,scale_ring)
+			game.line(game.r.target-w/2,game.r.target+w/2,Color(target_color,0.24),19,scale_ring)
+			game.line(game.r.target-w/2,game.r.target+w/2,target_color,13,scale_ring)
 			game.line(game.r.target-w*0.16,game.r.target+w*0.16,Color.WHITE,2,scale_ring)
 		if game.r.rule==8:
 			game.draw_arc(center,84,-PI/2,-PI/2+TAU*clampf(1-game.r.age/maxf(3,1.35/game.r.speed),0,1),64,c,2,true)
-	if game.shape!=7:
+	if game.preview_stage():
+		draw_preview_core(game,center,c)
+	elif game.shape!=7:
 		game.text_at("×"+str(mini(10,1+int(game.r.combo/3))),center.y+10,64,Color(c,0.8))
 		game.text_at(game.trn("Resonance","الرنين"),center.y+52,27,c)
 	if game.r.rule==4:
@@ -84,6 +88,7 @@ static func render(game):
 				"gap":hint=game.trn("Jump before the break","اقفز قبل الفجوة")
 				"obstacle":hint=game.trn("Change lanes before the barrier","بدّل المدار قبل العائق")
 				"time":hint=game.trn("Time expired","انتهى الوقت")
+	if game.preview_stage() and game.r.preview_gold and game.message_time<=0:hint=game.trn("Golden target · bonus crystals","هدف ذهبي · بلورات إضافية")
 	if game.full_resonance:hint=game.trn("Full resonance","الرنين الكامل")
 	game.text_at(hint,s.y*.775,33)
 	if game.countdown>0:
@@ -129,3 +134,31 @@ static func draw_gap_tip(game,t,sign_value,c):
 	var outline=tip.duplicate()
 	outline.append(tip[0])
 	game.draw_polyline(outline,Color.WHITE,1.8,true)
+
+static func draw_preview_core(game,center,c):
+	var progress=clampf(float(game.r.hits)/game.r.goal,0,1)
+	var accent=Color("#e6a52d") if game.level==5 else c
+	var pulse=game.preview_impact
+	var radius=64.0+game.level*3.0+pulse*9.0
+	game.glow(center,accent,radius*1.8)
+	for i in range(6,0,-1):
+		game.draw_circle(center,radius*i/6.0,Color(accent,.10+pulse*.05),true,-1,true)
+	var count=game.r.goal
+	for i in range(count):
+		var angle=TAU*i/count+game.clock*.18
+		if i>=game.r.hits:
+			game.draw_arc(center,radius+18,angle,angle+TAU/count*.76,16,accent,5,true)
+		else:
+			game.draw_arc(center,radius+18,angle,angle+TAU/count*.76,16,Color(accent,.10),2,true)
+	game.draw_arc(center,radius,0,TAU,64,Color(1,1,1,.65),2,true)
+	game.text_at(str(int(round((1-progress)*100)))+"%",center.y+9,40,accent)
+	game.text_at(game.trn("Shield","الدرع"),center.y+39,23,accent)
+	for bolt in game.preview_bolts:
+		var pigment=Color("#ffd36a") if bolt.gold else Color.WHITE
+		var head=bolt.p.lerp(center,clampf(bolt.age/.18,0,1))
+		var tail=bolt.p.lerp(center,clampf((bolt.age-.065)/.18,0,1))
+		if bolt.age<.22:
+			game.draw_line(tail,head,Color(accent,.55),12 if bolt.perfect else 7,true)
+			game.draw_line(tail,head,pigment,4,true)
+		else:
+			game.draw_arc(center,radius+(bolt.age-.18)*170,0,TAU,48,Color(accent,clampf(1-bolt.age/.45,0,1)),3,true)
