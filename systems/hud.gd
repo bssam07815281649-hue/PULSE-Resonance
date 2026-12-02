@@ -7,7 +7,8 @@ static func render(game):
 	game.panel(Rect2(s.x*.05,s.y*.03,74,64),"Ⅱ","pause")
 	var stage_title=game.trn("Stage ","المرحلة ")+str(game.selected_stage) if game.mode=="campaign" else game.mode_title()
 	if game.r.max_hp>0 and game.mode=="campaign":stage_title=game.label(game.Catalog.BOSSES[int((game.selected_stage-1)/10)])
-	game.text_at(stage_title,s.y*.068,30)
+	game.text_at(stage_title,s.y*.061,30)
+	game.text_at(game.difficulty_name(game.r.difficulty),s.y*.095,23,c)
 	game.text_at("♥ "+str(game.r.lives),s.y*.066,32,c,s.x*.86,s.x*.2)
 	game.text_at(str(game.r.score),s.y*.155,76+int(8*maxf(0,game.message_time-.50)))
 	game.text_at(game.trn("Score","النقاط"),s.y*.19,26,c)
@@ -35,6 +36,8 @@ static func render(game):
 	else:
 		game.line(0,1,Color(c,.32),10)
 		game.line(0,1,Color.WHITE,5)
+	if game.full_resonance:
+		game.line(0,1,Color(c,.22+.12*sin(game.clock*5)),16)
 	if game.r.dual():
 		game.line(0,1,Color(c,.4),7,0.67)
 		game.line(0,1,Color.WHITE,3,0.67)
@@ -81,7 +84,11 @@ static func render(game):
 				"gap":hint=game.trn("Jump before the break","اقفز قبل الفجوة")
 				"obstacle":hint=game.trn("Change lanes before the barrier","بدّل المدار قبل العائق")
 				"time":hint=game.trn("Time expired","انتهى الوقت")
+	if game.full_resonance:hint=game.trn("Full resonance","الرنين الكامل")
 	game.text_at(hint,s.y*.775,33)
+	if game.countdown>0:
+		game.draw_circle(center,80,Color(game.art.palette[0],.94),true,-1,true)
+		game.text_at(str(int(ceil(game.countdown))),center.y+25,80,c)
 	var energy_title=game.trn("Energy","الطاقة")
 	if game.r.event_left>0:energy_title+="  ·  "+game.label(game.Catalog.FEEDBACK[game.r.event_name])
 	game.text_at(energy_title,s.y*.831,24,c)
